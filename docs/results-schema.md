@@ -135,7 +135,7 @@ quarantine:
 `ut.xts`, in the root of ut-core, puts the same commands under `xts ut results`. Register it once from the ut-core folder:
 
 ```sh
-xts alias add ut .
+xts alias ut .
 ```
 
 Nothing is installed: xts tells each command which folder its `.xts` file came from (`XTS_FILE_DIR`), and the command runs `tools/results/ut-results` from this checkout. That needs xts 2.1 or later and `python3` with PyYAML. To use `ut-results` on its own, run `tools/results/ut-results` directly.
