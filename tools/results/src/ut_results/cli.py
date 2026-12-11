@@ -87,7 +87,10 @@ def build_parser():
 
 def _write(text, output):
     if output:
-        pathlib.Path(output).write_text(text, encoding="utf-8")
+        try:
+            pathlib.Path(output).write_text(text, encoding="utf-8")
+        except OSError as error:
+            raise ResultsError(f"cannot write {output}: {error.strerror}") from None
     else:
         sys.stdout.write(text)
 
@@ -172,10 +175,7 @@ def run(args):
         for name, reason in problems:
             print(f"ut-results: skipped {name}: {reason}", file=sys.stderr)
         page = html.render(found, problems, root=args.path, title=args.title.strip(), ignored=ignored)
-        try:
-            _write(page, args.output)
-        except OSError as error:
-            raise ResultsError(f"cannot write {args.output}: {error.strerror}") from None
+        _write(page, args.output)
         failed = sum(html._totals(d)["failed"] + html._totals(d)["errors"] for _, d in found)
         print(f"Wrote {args.output}: {len(found)} results file(s), {failed} failed or errored test(s)"
               + (f", {len(problems)} file(s) skipped" if problems else ""))

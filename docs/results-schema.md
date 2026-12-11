@@ -53,7 +53,7 @@ Required fields are marked **R**. Every other field is optional.
 | `run.duration_s` | number, s | Wall time of the run |
 | `run.producer` | `{name` **R**`, version, backend}` | What wrote the file. `backend` (`cunit`, `gtest`) is informational only. |
 | `run.target` | `{platform, device, software, arch, hostname, lead_platform, kind}` | Where it ran. `kind` is `device` or `vdevice`. |
-| `run.profile` | string | The KVP profile(s) loaded (`-p`), comma-separated |
+| `run.profile` | list of strings | The KVP profile files loaded (`-p`), in order |
 | `run.commit` | string | Commit the tested code was built from |
 | `totals` **R** | `{passed, failed, skipped, errors}` **R** | Integer counts. They must equal the counts of `suites[].tests[].status`. |
 | `suites[].name` **R** | string | Suite title |
@@ -83,7 +83,7 @@ A ut-core test binary writes the file when run with `-r <file>` or `--results <f
 | `run.id` | Start time and the binary's name |
 | `run.producer` | `ut-core`, the `git describe` version it was built from, and `cunit` or `gtest` |
 | `run.target` | `arch` and `hostname` from `uname` on the box that ran the tests |
-| `run.profile` | Every `-p` file, comma-separated |
+| `run.profile` | Every `-p` file, in order |
 | `suites[].level` | The suite's `UT_groupID_t` |
 | `suites[].tests[].duration_s` | Measured per test, on both backends |
 
@@ -96,7 +96,7 @@ In console mode the file holds each test's last run, written when the console ex
 
 ## Merging
 
-`ut-results merge` combines files into one run-level file. Suites are kept in order and totals are recounted. `run.started` is the earliest start and `run.duration_s` the sum. `run.target`, `run.profile` and `run.commit` are kept when every input agrees. Packages, measurements and coverage files are concatenated.
+`ut-results merge` combines files into one run-level file. Suites are kept in order and totals are recounted. `run.started` is the earliest start and `run.duration_s` the sum. `run.target`, `run.profile`, `run.commit` and `source` are kept when every input agrees. Packages, measurements and coverage files are concatenated.
 
 ## Commands
 
@@ -128,11 +128,11 @@ quarantine:
 
 ## From xts
 
-`xts/ut.xts` puts the same commands under `xts ut results`. Install the tool and register the file once:
+`xts/ut.xts` puts the same commands under `xts ut results`. From the ut-core folder, install the tool and register the file once:
 
 ```sh
-pip install ./ut-core/tools/results
-xts alias add ut ./ut-core/xts/ut.xts
+pip install ./tools/results
+xts alias add ut ./xts/ut.xts
 ```
 
 Then, for example, `xts ut results html` writes an overview of every results file under the current folder, and `xts ut results html out/nightly -o nightly.html` one of a given folder. The page has no scripts and loads nothing from the network, so it can be attached to a CI run or sent as a file.

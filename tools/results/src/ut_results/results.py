@@ -19,6 +19,7 @@
 """Load, validate, merge and write ``test-results/<major>`` files."""
 
 import datetime
+import json
 import re
 
 import yaml
@@ -110,7 +111,15 @@ def count_totals(suites):
 
 
 def load(text, source=None):
-    """Parse YAML or JSON ``text`` with a safe loader and validate it."""
+    """Parse YAML or JSON ``text`` with a safe loader and validate it.
+
+    JSON is read with the JSON decoder first: PyYAML's safe loader reads
+    JSON numbers such as ``1e-06`` as strings."""
+    if text.lstrip()[:1] in ("{", "["):
+        try:
+            return validate(json.loads(text), source)
+        except json.JSONDecodeError:
+            pass
     try:
         document = yaml.safe_load(text)
     except yaml.YAMLError as error:
@@ -143,7 +152,7 @@ def merge(documents, run_id=None, producer=None):
 
     Suites are kept in order, totals recounted, ``run.started`` is the
     earliest start and ``run.duration_s`` the sum. ``run.target`` and
-    ``run.profile`` are kept when every input agrees. Coverage files,
+    ``run.profile`` and ``source`` are kept when every input agrees. Coverage files,
     packages and measurements are concatenated.
     """
     if not documents:
@@ -171,6 +180,9 @@ def merge(documents, run_id=None, producer=None):
         "totals": count_totals(suites),
         "suites": suites,
     }
+    sources = [d.get("source") for d in documents]
+    if sources[0] is not None and all(s == sources[0] for s in sources):
+        merged["source"] = sources[0]
     kinds = {d.get("kind") for d in documents}
     if len(kinds) == 1 and None not in kinds:
         merged["kind"] = kinds.pop()
