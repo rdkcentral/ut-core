@@ -63,5 +63,4 @@ dkms.conf
 
 # Generated documents (xts ut-core-docs docs build)
 docs/build/
-docs/diagrams/*.svg
 docs/puppeteer.json

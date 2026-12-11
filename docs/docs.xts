@@ -23,8 +23,8 @@
 #   xts alias add docs/docs.xts --name ut-core-docs
 #   xts ut-core-docs docs build
 # Needs Node.js (npx) and Chrome. Chrome is found from $CHROME_PATH, else
-# /usr/bin/google-chrome. Output is not committed: docs/diagrams/*.svg and
-# docs/build/.
+# /usr/bin/google-chrome. docs/diagrams/*.svg is committed so GitHub shows the
+# decks; docs/build/ is not committed.
 
 docs:
   description: "Build the ut-core documents: diagrams, PDF and PPTX decks."
@@ -35,7 +35,7 @@ docs:
         cd "$(git rev-parse --show-toplevel)" &&
         printf '{"executablePath": "%s"}\n' "${CHROME_PATH:-/usr/bin/google-chrome}" > docs/puppeteer.json &&
         for f in docs/diagrams/*.mmd; do
-        npx -y @mermaid-js/mermaid-cli@11 -q -p docs/puppeteer.json -b white -i "$f" -o "${f%.mmd}.svg" || exit 1;
+        npx -y @mermaid-js/mermaid-cli@11 -q -p docs/puppeteer.json -c docs/mermaid.json -b white -i "$f" -o "${f%.mmd}.svg" || exit 1;
         done
   pdf:
     description: "Build each deck in docs/presentation to docs/build/<deck>.pdf and .pptx."
@@ -56,7 +56,7 @@ docs:
         cd "$(git rev-parse --show-toplevel)" &&
         printf '{"executablePath": "%s"}\n' "${CHROME_PATH:-/usr/bin/google-chrome}" > docs/puppeteer.json &&
         for f in docs/diagrams/*.mmd; do
-        npx -y @mermaid-js/mermaid-cli@11 -q -p docs/puppeteer.json -b white -i "$f" -o "${f%.mmd}.svg" || exit 1;
+        npx -y @mermaid-js/mermaid-cli@11 -q -p docs/puppeteer.json -c docs/mermaid.json -b white -i "$f" -o "${f%.mmd}.svg" || exit 1;
         done
       - >-
         cd "$(git rev-parse --show-toplevel)" &&
