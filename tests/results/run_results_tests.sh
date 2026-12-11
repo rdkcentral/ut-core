@@ -23,13 +23,19 @@
 # Builds the CUnit and GoogleTest variants in turn and checks the -r
 # results file each writes (docs/results-schema.md):
 #   - ut-results-test (src/ut_results_pair.c) gives the same file from both
-#     backends, apart from backend, timings and assertion text;
+#     backends, apart from backend, timings and assertion text, with a
+#     failed suite set-up reported as an error;
+#   - the file is created 0644 whatever the umask allows, run.id differs
+#     between runs, and run.profile lists each -p;
+#   - GoogleTest console mode keeps every suite run, not just the last;
 #   - ut-test, ut-core's own suite, writes a valid file with its usual totals;
 #   - old command lines without -r (-a, -t, -l, -p, -d, -e) still work and
 #     write no results file; CUnit's JUnit XML carries real test times.
 # Needs python3 with PyYAML. Usage: tests/results/run_results_tests.sh
 # Build output goes to tests/results/out/*.log.
 
+# pass() always succeeds, so "check && pass || fail" is a safe if-then-else.
+# shellcheck disable=SC2015
 set -u
 MY_DIR="$(cd "$(dirname "$0")" && pwd)"
 UT_CORE_DIR="$(cd "${MY_DIR}/../.." && pwd)"
@@ -62,7 +68,7 @@ build_variant() {
 }
 
 for variant in C CPP; do
-    lower=$(echo "${variant}" | tr 'A-Z' 'a-z')
+    lower=$(echo "${variant}" | tr '[:upper:]' '[:lower:]')
     if ! build_variant "${variant}"; then
         fail "${variant} build failed, see ${OUT}/build-${variant}.log"
         continue
@@ -71,11 +77,16 @@ for variant in C CPP; do
     suite_dir="${UT_CORE_DIR}/tests/build/bin"
     run_log="${OUT}/run-${variant}.log"
 
-    # The paired tests: group 3 disabled, so ResultsL3 is skipped.
-    "${pair}" -b -d 3 -l "${OUT}" -p "${UT_CORE_DIR}/tests/src/assets/test_kvp.yaml" \
-        -r "${OUT}/pair-${lower}.yaml" >> "${run_log}" 2>&1
+    # The paired tests: group 3 disabled, so ResultsL3 is skipped. Run with
+    # umask 000 so the file mode shows what the writer asked for.
+    ( umask 000; "${pair}" -b -d 3 -l "${OUT}" -p "${UT_CORE_DIR}/tests/src/assets/test_kvp.yaml" \
+        -p "${UT_CORE_DIR}/tests/src/assets/config-test.yaml" \
+        -r "${OUT}/pair-${lower}.yaml" ) >> "${run_log}" 2>&1
     [ -f "${OUT}/pair-${lower}.yaml" ] && pass "${variant}: -r wrote pair-${lower}.yaml" \
         || fail "${variant}: -r wrote no file"
+    mode=$(stat -c %a "${OUT}/pair-${lower}.yaml" 2>/dev/null)
+    [ "${mode}" = 644 ] && pass "${variant}: results file created 0644" \
+        || fail "${variant}: results file mode ${mode}, expected 644"
     "${pair}" -b -d 3 --results "${OUT}/pair-long-${lower}.yaml" >> "${run_log}" 2>&1
     [ -f "${OUT}/pair-long-${lower}.yaml" ] && pass "${variant}: --results works" \
         || fail "${variant}: --results wrote no file"
@@ -113,8 +124,18 @@ for variant in C CPP; do
 
     # -d keeps its meaning: groups 1 and 3 disabled leaves only ResultsL2 running.
     "${pair}" -b -d 1 -d 3 -r "${OUT}/disabled-${lower}.yaml" >> "${run_log}" 2>&1
-    expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 4 0 \
+    expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 5 0 \
         && pass "${variant}: -d 1 -d 3 runs only group 2" || fail "${variant}: -d 1 -d 3"
+
+    # Console mode: run suite 1 (ResultsL1), then suite 2 (ResultsL2), then
+    # quit. Both suites' outcomes must be in the file, not just the last.
+    if [ "${variant}" = CPP ]; then
+        printf 'S\n1\nR\nM\nS\n2\nR\nM\nQ\n' | timeout 60 "${pair}" -c \
+            -r "${OUT}/console-${lower}.yaml" >> "${run_log}" 2>&1
+        expect_totals "${OUT}/console-${lower}.yaml" 2 2 2 0 \
+            && pass "CPP: console mode keeps suite A and suite B results" \
+            || fail "CPP: console mode results"
+    fi
 done
 
 if [ -f "${OUT}/pair-c.yaml" ] && [ -f "${OUT}/pair-cpp.yaml" ]; then
