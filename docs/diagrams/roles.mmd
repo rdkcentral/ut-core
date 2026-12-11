@@ -1,0 +1,28 @@
+%% Copyright 2026 RDK Management
+%% Licensed under the Apache License, Version 2.0 (the "License");
+%% you may not use this file except in compliance with the License.
+%% You may obtain a copy of the License at
+%% http://www.apache.org/licenses/LICENSE-2.0
+%% Unless required by applicable law or agreed to in writing, software
+%% distributed under the License is distributed on an "AS IS" BASIS,
+%% WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+%% See the License for the specific language governing permissions and
+%% limitations under the License.
+%% SPDX-License-Identifier: Apache-2.0
+flowchart LR
+    subgraph HOST["Host control · Python, on the test host"]
+        T["RAFT test script<br/>in the suite's repo"]
+        UR["ut-raft<br/>drives the suite menu"]
+        PR["python_raft<br/>racks, slots, consoles,<br/>power, remote, capture"]
+    end
+    subgraph TGT["Target test code · C / C++, on the target"]
+        BIN["Suite binary<br/>e.g. hal_test"]
+        UC["ut-core<br/>CUnit or GTest backend"]
+        CTL["ut-control<br/>KVP, log, control plane"]
+        BRICK["Brick under test"]
+    end
+    T --> UR
+    T --> PR
+    UR -- "menu, over a<br/>python_raft console" --> BIN
+    BIN --> UC --> CTL
+    BIN --> BRICK
