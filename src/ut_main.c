@@ -51,7 +51,9 @@ static void usage( void )
     TEST_INFO(( "-b - Basic Mode\n" ));
     TEST_INFO(( "-d - <group id> - Disable Group \n" ));
     TEST_INFO(( "-e - <group id> - Enable Group \n" ));
-    TEST_INFO(( "-t - List all tests run to a file\n" ));
+    TEST_INFO(( "-t - Same as -a (kept for compatibility)\n" ));
+    TEST_INFO(( "-r - <file> - also --results <file>; write the common results file (test-results/1 YAML)\n" ));
+    TEST_INFO(( "-f - <value> - Accepted and ignored (kept for compatibility)\n" ));
     TEST_INFO(( "-l - Set the log Path\n" ));
     TEST_INFO(( "-p - <profile_filename> - specify the profile to load YAML or JSON, also used by kvp_assert\n" ));
     TEST_INFO(("- Group IDs are as below\n"));
@@ -81,6 +83,7 @@ static bool decodeOptions( int argc, char **argv )
     // Define long options
     static struct option long_options[] = {
         {"gtest_output", required_argument, 0, 0}, // 0 is used as a placeholder for gtest_output
+        {"results", required_argument, 0, 'r'},
         {0, 0, 0, 0} // Terminator
     };
 
@@ -88,7 +91,7 @@ static bool decodeOptions( int argc, char **argv )
     UT_log_setLogFilePath((char* )UT_LOG_DEFAULT_PATH);
     UT_set_results_output_filename( UT_log_getLogFilename() );
 
-    while ((opt = getopt_long(argc, argv, "cabhf:l:tp:d:e:", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "cabhf:l:tp:d:e:r:", long_options, &option_index)) != -1)
     {
         switch(opt)
         {
@@ -128,8 +131,13 @@ static bool decodeOptions( int argc, char **argv )
                 TEST_INFO(("Enable group [%d]\n", atoi(optarg)));
                 UT_Manage_Suite_Activation(atoi(optarg), true);
                 break;
+            case 'r':
+                TEST_INFO(("Results File [%s]\n", optarg));
+                UT_results_set_filename(optarg);
+                break;
             case 'p':
                 TEST_INFO(("Using Profile[%s]\n", optarg));
+                UT_results_add_profile(optarg);
                 status = ut_kvp_profile_open(optarg);
                 if ( status != UT_KVP_STATUS_SUCCESS )
                 {
@@ -174,6 +182,8 @@ static bool decodeOptions( int argc, char **argv )
 UT_status_t UT_init(int argc, char** argv)
 {
     printf("\nUT CORE Version: \033[0;32m%s\033[0m\n",UT_VERSION);
+
+    UT_results_set_program( argv ? argv[0] : NULL );
 
     /* Decode the options */
     if ( decodeOptions( argc, argv ) == false )

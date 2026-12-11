@@ -59,5 +59,12 @@ extern const char *UT_automated_package_name_get();
 extern void UT_automated_package_name_set(const char *pName);
 extern void UT_automated_enable_junit_xml(CU_BOOL bFlag);
 
+/* Per-test results, recorded by the run interfaces' handlers (ut_basic.c,
+ * ut_console.c, ut_automated.c) for -r and the JUnit test times. */
+extern void UT_cunit_results_test_start(const CU_pTest pTest);
+extern void UT_cunit_results_test_complete(const CU_pTest pTest, const CU_pFailureRecord pFailure);
+extern void UT_cunit_results_suite_init_failed(const CU_pSuite pSuite);
+extern double UT_cunit_results_test_duration(const CU_pTest pTest);
+
 #endif  /*  __UT_CUNIT_INTERNAL_H  */
 /** @} */

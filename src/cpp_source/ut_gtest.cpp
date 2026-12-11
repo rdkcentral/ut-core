@@ -26,6 +26,7 @@
 #include <algorithm>
 
 static TestMode_t  gTestMode;
+static std::unordered_map<std::string, UT_groupID_t> gSuiteLevels; /*!< Suite name to group, for the results file */
 #define STRING_FORMAT(x) x
 
 #define UT_MAX_DISPLAYED_TEST_WIDTH (8)
@@ -1200,6 +1201,7 @@ bool UTCore::UT_add_suite_withGroupID(const std::string& testSuiteName, UT_group
 {
     //std::cout << "Setting group for suite: " << testSuiteName << " to " << group << std::endl;
     suiteToGroup[testSuiteName] = group;
+    gSuiteLevels[testSuiteName] = group;
     return true;
 }
 
@@ -1266,9 +1268,73 @@ UT_status_t startup_system( void )
     return UT_STATUS_OK;
 }
 
+/**
+ * @brief Hand every registered test from the last run to the results writer.
+ *
+ * A test the filter excluded (its group disabled with -d) or that called
+ * UT_IGNORE_TEST() is skipped. Failure text is one line per failed
+ * assertion; the location is the first failed assertion's file:line.
+ */
+static UT_status_t collectResults()
+{
+    if (!UT_results_enabled())
+    {
+        return UT_STATUS_OK;
+    }
+
+    const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
+    for (int i = 0; i < unit_test.total_test_suite_count(); ++i)
+    {
+        const ::testing::TestSuite *test_suite = unit_test.GetTestSuite(i);
+        auto level = gSuiteLevels.find(test_suite->name());
+        UT_results_add_suite(test_suite->name(), level == gSuiteLevels.end() ? UT_TESTS_UNKNOWN : level->second);
+
+        for (int j = 0; j < test_suite->total_test_count(); ++j)
+        {
+            const ::testing::TestInfo *test_info = test_suite->GetTestInfo(j);
+            const ::testing::TestResult *result = test_info->result();
+            UT_result_status_t status = UT_RESULT_PASSED;
+            std::string message;
+            std::string location;
+
+            if (!test_info->should_run() || result->Skipped())
+            {
+                status = UT_RESULT_SKIPPED;
+            }
+            else if (result->Failed())
+            {
+                status = UT_RESULT_FAILED;
+                for (int k = 0; k < result->total_part_count(); ++k)
+                {
+                    const ::testing::TestPartResult &part = result->GetTestPartResult(k);
+                    if (!part.failed())
+                    {
+                        continue;
+                    }
+                    if (!message.empty())
+                    {
+                        message += "\n";
+                    }
+                    message += part.summary();
+                    if (location.empty() && part.file_name() != nullptr)
+                    {
+                        location = std::string(part.file_name()) + ":" + std::to_string(part.line_number());
+                    }
+                }
+            }
+
+            double duration = (status == UT_RESULT_SKIPPED) ? 0.0 : result->elapsed_time() / 1000.0;
+            UT_results_add_test(test_info->name(), status, duration, message.c_str(), location.c_str());
+        }
+    }
+    return UT_results_write();
+}
+
 UT_status_t UT_run_tests()
 {
     UT_STATUS eStatus = UT_STATUS_CONTINUE;
+
+    UT_results_begin("gtest");
 
     UTTestRunner testRunner;
 
@@ -1355,8 +1421,10 @@ UT_status_t UT_run_tests()
         testRunner.displayRunSummary();
     }
 
+    UT_status_t resultsStatus = collectResults();
+
     UT_LOG( UT_LOG_ASCII_GREEN "Logfile" UT_LOG_ASCII_NC ":[" UT_LOG_ASCII_YELLOW "%s" UT_LOG_ASCII_NC "]\n", UT_log_getLogFilename() );
     UT_exit();
 
-    return UT_STATUS_OK;
+    return resultsStatus;
 }

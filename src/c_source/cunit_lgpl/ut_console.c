@@ -22,6 +22,7 @@
 /*
  *  Implementation of the Console Test Interface.
  *
+ *  11-Dec-2026   Record each test's result and duration for -r and JUnit times (#273).
  *  October 2023... Modifyed to satisfy ut_core requirements (Ulrond)
  *
  *  Aug 2001      Initial implementation (AK)
@@ -624,6 +625,7 @@ static void show_failures(void)
  */
 static void console_test_start_message_handler(const CU_pTest pTest, const CU_pSuite pSuite)
 {
+  UT_cunit_results_test_start(pTest);
   assert(NULL != pTest);
   assert(NULL != pTest->pName);
   assert(NULL != pSuite);
@@ -649,6 +651,7 @@ static void console_test_complete_message_handler(const CU_pTest pTest,
                                                   const CU_pSuite pSuite,
                                                   const CU_pFailureRecord pFailure)
 {
+  UT_cunit_results_test_complete(pTest, pFailure);
   /*
    *   For console interface do nothing. This is useful only for the test
    *   interface where UI is involved.  Just silence compiler warnings.
@@ -679,6 +682,7 @@ static void console_all_tests_complete_message_handler(const CU_pFailureRecord p
  */
 static void console_suite_init_failure_message_handler(const CU_pSuite pSuite)
 {
+  UT_cunit_results_suite_init_failed(pSuite);
   assert(NULL != pSuite);
   assert(NULL != pSuite->pName);
 
