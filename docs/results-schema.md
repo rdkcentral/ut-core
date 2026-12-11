@@ -1,0 +1,84 @@
+# Common test results: schema test-results/1
+
+<!--
+ * Copyright 2026 RDK Management
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+-->
+
+Every test layer writes the same results file, whatever ran the tests: one ut-core binary (CUnit or GoogleTest), or a whole python_raft run of many binaries.
+
+```mermaid
+flowchart LR
+    C["ut-core binary, CUnit"] -- "-r file" --> F[("test-results/1 YAML")]
+    G["ut-core binary, GoogleTest"] -- "-r file" --> F
+    P["python_raft, ut-raft"] -- "merge" --> F
+    F --> T["ut-results: validate, show, diff, flaky, export"]
+```
+
+The schema is published as JSON Schema in [test-results-1.json](../tools/results/src/ut_results/schema/test-results-1.json). The `ut-results` Python package in [tools/results](../tools/results) reads, validates and merges files; producers and readers depend on a pinned version of it rather than copying the schema.
+
+## Versioning
+
+- Every file carries `schema: test-results/<major>`.
+- Adding an optional field keeps the same major version.
+- Renaming or removing a field, or changing what one means, needs a new major version.
+- Readers accept fields they don't know.
+- Readers refuse a major version they don't know, with a message naming the versions they support.
+
+## Format
+
+The stored format is YAML, loaded with a safe loader. Writers quote strings, so values such as `no` or `1.0` stay strings. JSON is accepted on input and produced on request (`ut-results export --json`). JUnit XML is an export for CI dashboards (`ut-results export --junit`).
+
+## Fields
+
+Required fields are marked **R**. Every other field is optional.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema` **R** | string | `test-results/1` |
+| `kind` | `test-record` or `result-sheet` | A developer's test record, or a gate's result sheet. Absent for a plain run. |
+| `run.id` **R** | string | Producer-chosen, unique |
+| `run.started` **R** | string | ISO 8601 UTC start time |
+| `run.duration_s` | number, s | Wall time of the run |
+| `run.producer` | `{name` **R**`, version, backend}` | What wrote the file. `backend` (`cunit`, `gtest`) is informational only. |
+| `run.target` | `{platform, device, software, arch, hostname, lead_platform, kind}` | Where it ran. `kind` is `device` or `vdevice`. |
+| `run.profile` | string | The KVP profile(s) loaded (`-p`), comma-separated |
+| `run.commit` | string | Commit the tested code was built from |
+| `totals` **R** | `{passed, failed, skipped, errors}` **R** | Integer counts. They must equal the counts of `suites[].tests[].status`. |
+| `suites[].name` **R** | string | Suite title |
+| `suites[].level` | enum | From `UT_groupID_t`: `L1`, `L2`, `L3`, `L4`, `HUMAN_L2`, `HUMAN_L3`, `HUMAN_L4`, `VDEVICE`, `UNKNOWN` |
+| `suites[].version` | string | Version of the package under test |
+| `suites[].framework` | `{name` **R**`, version}` | Test framework that ran the suite |
+| `suites[].tests` **R** | list | The suite's tests |
+| `suites[].tests[].name` **R** | string | Test title |
+| `suites[].tests[].status` **R** | enum | `passed`, `failed`, `skipped` or `error` |
+| `suites[].tests[].duration_s` | number, s | Time the test took |
+| `suites[].tests[].message` | string | Failure text; one line per failed assertion |
+| `suites[].tests[].location` | string | `file:line` of the first failed assertion |
+| `interface_coverage` | `{functions` **R**`, tested` **R**`, untested}` | Interface functions with and without a test |
+| `source` | `{tree_hash, commit, commit_time, clean}` | Source tree the binaries were built from |
+| `packages[]` | `{name` **R**`, version, arch, sha256}` | Packages tested |
+| `coverage.files[]` | `{path` **R**`, lines, functions, branches}` | gcov coverage; each count is `[hit, total]` |
+| `measurements[]` | `{test, name` **R**`, value` **R**`, unit, limit, pass}` | L4 performance, memory and worst-case figures |
+
+A test is `skipped` when it was registered but not run: its suite was disabled (`-d`), or the test called `UT_IGNORE_TEST()`. It is `error` when it could not run: its suite's initialisation failed.
+
+## Examples
+
+- [single-binary.yaml](../tools/results/examples/single-binary.yaml): one test binary.
+- [test-record.yaml](../tools/results/examples/test-record.yaml): a test record with the Brick Model blocks.
+
+## Merging
+
+`ut-results merge` combines files into one run-level file. Suites are kept in order and totals are recounted. `run.started` is the earliest start and `run.duration_s` the sum. `run.target`, `run.profile` and `run.commit` are kept when every input agrees. Packages, measurements and coverage files are concatenated.
