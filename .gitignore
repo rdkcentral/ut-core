@@ -60,3 +60,8 @@ Mkfile.old
 dkms.conf
 
 .variant
+
+# Generated documents (xts ut-core-docs docs build)
+docs/build/
+docs/diagrams/*.svg
+docs/puppeteer.json
