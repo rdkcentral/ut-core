@@ -95,3 +95,15 @@ def test_profile_is_a_list_of_files():
     document["run"]["profile"] = "a.yaml"
     with pytest.raises(ResultsError):
         load(json.dumps(document))
+
+
+def test_junit_export_of_a_message_with_an_ansi_escape_parses():
+    import xml.etree.ElementTree as ET
+
+    from ut_results.report import to_junit
+    document = minimal(S=[("t", "failed")])
+    document["suites"][0]["tests"][0]["message"] = "\x1b[31mred\x1b[0m failure"
+    xml = to_junit(document)
+    failure = ET.fromstring(xml.split("\n", 1)[1]).find(".//failure")
+    assert failure.text == "\\x1b[31mred\\x1b[0m failure"
+    assert failure.get("message") == "\\x1b[31mred\\x1b[0m failure"
