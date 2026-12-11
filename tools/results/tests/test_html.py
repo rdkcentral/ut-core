@@ -129,3 +129,29 @@ def test_the_example_history_has_one_flaky_test():
     from ut_results.report import flaky
     found, _, _ = find_results(EXAMPLES / "history")
     assert {item["test"] for item in flaky([d for _, d in found])} == {"L2 hdmiCec/Ping every logical address"}
+
+
+def test_the_markdown_overview_has_the_same_content(capsys, tree):
+    page_path = tree / "out.md"
+    code, out, _ = run(capsys, "markdown", str(tree), "-o", str(page_path), "--title", "Nightly")
+    assert code == 0 and "2 results file(s)" in out
+    page = page_path.read_text()
+    assert page.startswith("# Nightly")
+    assert "Set volume rejects out-of-range value" in page and "`test_l1_dsAudio.c:412`" in page
+    assert "## Files that could not be used" in page and "broken.yaml" in page
+    assert "<script" not in page
+
+
+def test_markdown_table_cells_survive_pipes_newlines_and_markup():
+    from ut_results.markdown import render as render_md
+    document = {"schema": "test-results/1", "run": {"id": "a|b", "started": "2026-12-11T10:00:00Z"},
+                "totals": {"passed": 0, "failed": 1, "skipped": 0, "errors": 0},
+                "suites": [{"name": "s", "tests": [{"name": "<b>x</b>", "status": "failed",
+                                                     "message": "line 1\nline | 2"}]}]}
+    page = render_md([("a.yaml", document)])
+    assert "a\\|b" in page and "&lt;b&gt;x&lt;/b&gt;" in page and "line 1<br>line \\| 2" in page
+
+
+def test_a_missing_folder_is_reported_for_markdown_too(capsys, tmp_path):
+    code, _, err = run(capsys, "markdown", str(tmp_path / "nope"))
+    assert code == 2 and "results folder not found" in err

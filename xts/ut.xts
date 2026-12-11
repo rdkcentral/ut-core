@@ -21,7 +21,7 @@
 # folder, install the tool the commands call and register this file once:
 #   pip install ./tools/results
 #   xts alias add ut ./xts/ut.xts
-brief: "ut-core test results: overview page, summary, validate, merge, diff, export, flaky"
+brief: "ut-core test results: overview page (html or markdown), summary, validate, merge, diff, export, flaky"
 
 results:
   description: "Work with test-results/1 files written by ut-core test binaries (-r <file>)"
@@ -30,6 +30,12 @@ results:
     command: |
       command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results html $@
+    params: {passthrough: true}
+  markdown:
+    description: "Write the same overview as Markdown, which renders on GitHub (default: results-overview.md). Same options as html"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
+      ut-results markdown $@
     params: {passthrough: true}
   summary:
     description: "One line of totals per results file"

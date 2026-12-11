@@ -94,7 +94,8 @@ In console mode the file holds each test's last run, written when the console ex
 - [single-binary.yaml](../tools/results/examples/single-binary.yaml): one test binary.
 - [test-record.yaml](../tools/results/examples/test-record.yaml): a test record with the Brick Model blocks.
 - [history/](../tools/results/examples/history): five nights of runs of five HAL test binaries on two devices and a vDevice, with failures, a flaky test, a suite whose setup failed, and skipped tests. Written by [make_history.py](../tools/results/examples/make_history.py).
-- [overview.html](../tools/results/examples/overview.html): the page `ut-results html history` writes from it. Download it and open it in a browser; GitHub shows only its source.
+- [overview.md](../tools/results/examples/overview.md): the overview `ut-results markdown history` writes from it, rendered by GitHub.
+- [overview.html](../tools/results/examples/overview.html): the same as `ut-results html history` writes it. Download it and open it in a browser; GitHub shows only its source.
 
 ## Merging
 
@@ -114,6 +115,7 @@ Install with `pip install ./tools/results` (Python 3.9 or later, PyYAML). Every 
 | `ut-results export FILE --json\|--junit [-o OUT]` | Converts to JSON, or to JUnit XML for CI dashboards | 0 |
 | `ut-results flaky PATH... [--since YYYY-MM-DD] [--quarantine Q] [--json]` | Tests whose status changed between runs on the same commit and target, with each one's pass rate. A directory is searched for `*.yaml`, `*.yml` and `*.json`; files that aren't results are skipped with a warning. | 1 if any test is flaky |
 | `ut-results html [PATH] [-o PAGE] [--title T]` | One self-contained HTML page: totals, every run, every failure with where it failed, and any file that could not be used and why. PATH is a folder searched recursively (default: the current folder) or one file; PAGE defaults to `results-overview.html`. A missing folder, or one with no results files, is an error that says so. | 0, or 2 if nothing could be read |
+| `ut-results markdown [PATH] [-o PAGE] [--title T]` | The same overview as GitHub-flavoured Markdown, which renders on GitHub, in a wiki or a PR comment. PAGE defaults to `results-overview.md`. | 0, or 2 if nothing could be read |
 
 Every command exits 2 when a file can't be read or isn't a supported results file.
 
@@ -137,4 +139,4 @@ pip install ./tools/results
 xts alias add ut ./xts/ut.xts
 ```
 
-Then, for example, `xts ut results html` writes an overview of every results file under the current folder, and `xts ut results html out/nightly -o nightly.html` one of a given folder. The page has no scripts and loads nothing from the network, so it can be attached to a CI run or sent as a file.
+Then, for example, `xts ut results markdown` or `xts ut results html` writes an overview of every results file under the current folder, and `xts ut results html out/nightly -o nightly.html` one of a given folder. The page has no scripts and loads nothing from the network, so it can be attached to a CI run or sent as a file.
