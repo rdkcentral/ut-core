@@ -21,7 +21,10 @@
 # folder, register it once:
 #   xts alias add ut .
 # Nothing to install: the commands run tools/results from this checkout
-# (xts tells them where it is in XTS_FILE_DIR). Needs xts 2.1 or later.
+# (xts tells them where it is in XTS_FILE_DIR), which needs xts 2.1.0.
+schema: xts/1
+requires:
+  xts: ">=2.1.0"
 brief: "ut-core test results: overview page (html or markdown), summary, validate, merge, diff, export, flaky"
 
 results:
