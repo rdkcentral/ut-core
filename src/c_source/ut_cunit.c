@@ -364,6 +364,19 @@ static UT_test_record_t *findRecord( const CU_pTest pTest, bool create )
     return &gRecords[gRecordCount++];
 }
 
+/* The suite initialised this time: drop it from the failed list. */
+static void clearInitFailed( const CU_pSuite pSuite )
+{
+    for (int i = 0; i < gInitFailedCount; i++)
+    {
+        if (gInitFailedSuites[i] == pSuite)
+        {
+            gInitFailedSuites[i] = gInitFailedSuites[--gInitFailedCount];
+            return;
+        }
+    }
+}
+
 void UT_cunit_results_test_start( const CU_pTest pTest )
 {
     UT_test_record_t *pRecord = findRecord(pTest, true);
@@ -402,6 +415,7 @@ void UT_cunit_results_test_complete( const CU_pTest pTest, const CU_pFailureReco
     }
     pRecord->duration = UT_results_now() - pRecord->start;
     pRecord->ran = true;
+    clearInitFailed(CU_get_current_suite());
     free(pRecord->message);
     free(pRecord->location);
     pRecord->message = NULL;
@@ -443,9 +457,22 @@ void UT_cunit_results_test_complete( const CU_pTest pTest, const CU_pFailureReco
     }
 }
 
+static bool suiteInitFailed( const CU_pSuite pSuite );
+
 void UT_cunit_results_suite_init_failed( const CU_pSuite pSuite )
 {
-    if (gInitFailedCount < MAX_GROUPS)
+    /* In console mode a suite can run, then fail to initialise on a later
+     * attempt: forget its earlier outcomes so the failure is what's reported. */
+    for (CU_pTest pTest = pSuite->pTest; pTest != NULL; pTest = pTest->pNext)
+    {
+        UT_test_record_t *pRecord = findRecord(pTest, false);
+
+        if (pRecord != NULL)
+        {
+            pRecord->ran = false;
+        }
+    }
+    if (!suiteInitFailed(pSuite) && gInitFailedCount < MAX_GROUPS)
     {
         gInitFailedSuites[gInitFailedCount++] = pSuite;
     }
