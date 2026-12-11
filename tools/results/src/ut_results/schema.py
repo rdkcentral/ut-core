@@ -118,13 +118,19 @@ def _check(value, schema, root, path, errors):
                 _check(value[name], child, root, f"{path}.{name}", errors)
 
     if isinstance(value, list):
-        if "minItems" in schema and len(value) < schema["minItems"]:
-            errors.append(f"{path}: needs at least {schema['minItems']} items")
-        if "maxItems" in schema and len(value) > schema["maxItems"]:
-            errors.append(f"{path}: allows at most {schema['maxItems']} items")
+        errors.extend(f"{path}: {problem}" for problem in _length_problems(len(value), schema))
         if "items" in schema:
             for index, item in enumerate(value):
                 _check(item, schema["items"], root, f"{path}[{index}]", errors)
+
+
+def _length_problems(count, schema):
+    """Yield what is wrong with a list of ``count`` items under ``schema``."""
+    lowest, highest = schema.get("minItems"), schema.get("maxItems")
+    if lowest is not None and count < lowest:
+        yield f"needs at least {lowest} items"
+    if highest is not None and count > highest:
+        yield f"allows at most {highest} items"
 
 
 def _describe(value):

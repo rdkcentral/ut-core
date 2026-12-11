@@ -262,7 +262,7 @@ def to_junit(document):
 
 # Characters XML 1.0 does not allow even escaped (ANSI colour codes in a
 # test's output, for example). They are written as visible \xNN text.
-_XML_FORBIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_XML_FORBIDDEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 
 def _visible(match):
