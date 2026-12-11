@@ -21,32 +21,49 @@
 # ut-core's -r switch. See docs/results-schema.md.
 schema: test-results/1
 run:
-  id: "2026-12-11T10:15:00Z-hal_audio"
-  started: "2026-12-11T10:15:00Z"
+  id: 2026-12-11T10:15:00Z-hal_audio
+  started: '2026-12-11T10:15:00Z'
   duration_s: 42.7
-  producer: {name: ut-core, version: "4.2.0", backend: cunit}
-  target: {platform: "llama", device: "target-01", software: "rdk-e-2.3"}
-  profile: ["platform_profile.yaml"]
-totals: {passed: 2, failed: 1, skipped: 1, errors: 0}
-interface_coverage: {functions: 64, tested: 61, untested: ["dsAudioGetMS12Caps", "dsAudioSetMS12Profile", "dsGetAudioDelay"]}
+  producer:
+    name: ut-core
+    version: 4.2.0
+    backend: cunit
+  target:
+    platform: llama
+    device: target-01
+    software: rdk-e-2.3
+  profile:
+    - platform_profile.yaml
+totals:
+  passed: 2
+  failed: 1
+  skipped: 1
+  errors: 0
+interface_coverage:
+  functions: 64
+  tested: 61
+  untested:
+    - dsAudioGetMS12Caps
+    - dsAudioSetMS12Profile
+    - dsGetAudioDelay
 suites:
-  - name: "L1 dsAudio"
+  - name: L1 dsAudio
     level: L1
     tests:
-      - name: "Get audio port returns valid handle"
+      - name: Get audio port returns valid handle
         status: passed
         duration_s: 0.012
-      - name: "Set volume rejects out-of-range value"
+      - name: Set volume rejects out-of-range value
         status: failed
         duration_s: 0.004
-        message: "UT_ASSERT_EQUAL(ret, dsERR_INVALID_PARAM) failed: got 0"
-        location: "test_l1_dsAudio.c:412"
-  - name: "L2 dsAudio"
+        message: 'UT_ASSERT_EQUAL(ret, dsERR_INVALID_PARAM) failed: got 0'
+        location: test_l1_dsAudio.c:412
+  - name: L2 dsAudio
     level: L2
     tests:
-      - name: "Mute and unmute every port"
+      - name: Mute and unmute every port
         status: passed
         duration_s: 1.25
-      - name: "MS12 profiles"
+      - name: MS12 profiles
         status: skipped
         duration_s: 0

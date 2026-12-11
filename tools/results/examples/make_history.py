@@ -24,6 +24,7 @@ random numbers, no clock), so running this again changes nothing:
 
     python3 make_history.py            # from tools/results/examples
     ut-results html history -o overview.html
+    ut-results markdown history -o overview.md
 
 One test fails every other night on one device (flaky), one suite's
 setup fails on the vDevice (errors), and a few tests are skipped where
