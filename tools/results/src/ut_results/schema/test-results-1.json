@@ -10,7 +10,7 @@
     "schema": {
       "description": "Compatibility contract: test-results/<major>. Readers reject a major they do not know.",
       "type": "string",
-      "pattern": "^test-results/[0-9]+$"
+      "enum": ["test-results/1"]
     },
     "kind": {
       "description": "What wrote the file: a developer's test record, or a gate's result sheet. Absent means a plain run.",
@@ -127,7 +127,7 @@
             "kind": {"type": "string", "enum": ["device", "vdevice"]}
           }
         },
-        "profile": {"type": "string"},
+        "profile": {"description": "The KVP profile files loaded (-p), in order.", "type": "array", "items": {"type": "string"}},
         "commit": {"description": "Commit the tested code was built from, used to group runs for flaky detection.", "type": "string"}
       }
     },

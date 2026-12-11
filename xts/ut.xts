@@ -17,10 +17,10 @@
 #  * limitations under the License.
 #  */
 #
-# xts commands for ut-core, used as "xts ut ...". Register once:
-#   xts alias add ut ./ut-core/xts/ut.xts
-# The commands call the ut-results tool from tools/results:
-#   pip install ./ut-core/tools/results
+# xts commands for ut-core, used as "xts ut ...". From the ut-core
+# folder, install the tool the commands call and register this file once:
+#   pip install ./tools/results
+#   xts alias add ut ./xts/ut.xts
 brief: "ut-core test results: overview page, summary, validate, merge, diff, export, flaky"
 
 results:
@@ -28,48 +28,48 @@ results:
   html:
     description: "Write an HTML overview of every results file under a folder (default: this folder, recursively). Options: -o <page> (default results-overview.html), --title <text>"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results html $@
     params: {passthrough: true}
   summary:
     description: "One line of totals per results file"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results summary $@
     params: {passthrough: true}
   show:
     description: "Markdown summary of one results file"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results show $@
     params: {passthrough: true}
   validate:
     description: "Check results files against the test-results/1 schema"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results validate $@
     params: {passthrough: true}
   merge:
     description: "Combine results files into one; -o <file> to write it"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results merge $@
     params: {passthrough: true}
   diff:
     description: "Compare a previous and a current results file; exits 1 on new failures"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results diff $@
     params: {passthrough: true}
   export:
     description: "Convert a results file to --json or --junit"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results export $@
     params: {passthrough: true}
   flaky:
     description: "Tests whose status changed on the same commit and target; --since YYYY-MM-DD"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
       ut-results flaky $@
     params: {passthrough: true}

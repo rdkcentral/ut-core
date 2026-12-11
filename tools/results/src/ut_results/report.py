@@ -60,7 +60,8 @@ def load_quarantine(path):
     for entry in entries:
         if not isinstance(entry, dict) or not entry.get("test"):
             raise ResultsError(f"{path}: each quarantine entry needs a 'test'")
-        target = approved if str(entry.get("approved_by", "")).strip() else unapproved
+        approver = entry.get("approved_by")
+        target = approved if isinstance(approver, str) and approver.strip() else unapproved
         target[str(entry["test"])] = entry
     return approved, unapproved
 
@@ -103,7 +104,7 @@ def show(document, quarantine=None, slowest=5):
     if target:
         facts.append("on " + ", ".join(f"{k} {v}" for k, v in target.items()))
     if run.get("profile"):
-        facts.append(f"profile {run['profile']}")
+        facts.append(f"profile {', '.join(run['profile'])}")
     lines += ["; ".join(facts) + ".", ""]
 
     lines += ["| Passed | Failed | Skipped | Errors |", "|---|---|---|---|",
@@ -153,11 +154,25 @@ def show(document, quarantine=None, slowest=5):
 
 # --- diff ----------------------------------------------------------------
 
+_RANK = {"passed": 0, "skipped": 1, "failed": 2, "error": 3}
+
+
+def _statuses(document):
+    """Map ``suite/test`` to its status. A merged file can hold the same
+    name twice (two binaries with the same suite); the worst status wins,
+    so a failure in one copy is never hidden by a pass in another."""
+    statuses = {}
+    for suite, test in iter_tests(document):
+        key, status = test_key(suite, test), test["status"]
+        if key not in statuses or _RANK.get(status, 0) > _RANK.get(statuses[key], 0):
+            statuses[key] = status
+    return statuses
+
+
 def diff(previous, current):
     """Compare two runs. Return a mapping of lists of ``(key, before, after)``:
     ``new_failures``, ``fixed``, ``new_tests``, ``removed_tests``, ``changed``."""
-    before = {test_key(s, t): t["status"] for s, t in iter_tests(previous)}
-    after = {test_key(s, t): t["status"] for s, t in iter_tests(current)}
+    before, after = _statuses(previous), _statuses(current)
     result = {"new_failures": [], "fixed": [], "new_tests": [], "removed_tests": [], "changed": []}
     for key, status in after.items():
         if key not in before:
@@ -258,7 +273,7 @@ def flaky(documents, since=None):
     ``documents`` is a list of results mappings (history). Runs are
     grouped by ``(commit, target)``: the commit is ``run.commit`` or
     ``source.commit``, the target is ``run.target`` (``device`` first,
-    then ``platform``). Runs that record neither are grouped together,
+    then ``platform``, then ``hostname``). Runs that record neither are grouped together,
     so history from one checkout and one box still works. ``since`` is a
     ``datetime.date``; older runs are ignored.
 
@@ -273,7 +288,7 @@ def flaky(documents, since=None):
                 continue
         commit = document["run"].get("commit") or document.get("source", {}).get("commit")
         target = document["run"].get("target") or {}
-        target_name = target.get("device") or target.get("platform")
+        target_name = target.get("device") or target.get("platform") or target.get("hostname")
         for suite, test in iter_tests(document):
             if test["status"] == "skipped":
                 continue

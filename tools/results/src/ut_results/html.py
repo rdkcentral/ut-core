@@ -213,7 +213,7 @@ def render(found, problems=(), root=".", title="Test results overview", generate
                    f'<b>{_e(run.get("id", name))}</b> <span class="muted">{_e(_when(document))} · '
                    f'{_e(_target(document))} · {_e(_counts(totals))}</span></summary>')
         facts = [("File", f"<code>{_e(name)}</code>"), ("Written by", _e(_producer(document))),
-                 ("Profile", _e(run.get("profile", "—"))), ("Commit", _e(run.get("commit", "—"))),
+                 ("Profile", _e(", ".join(run.get("profile") or []) or "—")), ("Commit", _e(run.get("commit", "—"))),
                  ("Duration", _seconds(run.get("duration_s")))]
         out.append('<dl class="facts">' + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in facts) + "</dl>")
         coverage = document.get("interface_coverage")
