@@ -20,8 +20,8 @@
 
 The file format is ``test-results/1``, published as a JSON Schema in
 ``ut_results/schema/test-results-1.json`` and described in
-``docs/results-schema.md``. Producers (ut-core's ``-r`` switch,
-python_raft, ut-raft) write it; this package reads it.
+``docs/results-schema.md``. A ut-core test binary writes it with ``-r``;
+this package reads, validates and merges it.
 """
 
 from ut_results.results import (

@@ -16,17 +16,17 @@
  * limitations under the License.
 -->
 
-Every test layer writes the same results file, whatever ran the tests: one ut-core binary (CUnit or GoogleTest), or a whole python_raft run of many binaries.
+A ut-core test binary writes one results file in the same format whichever backend it was built with, CUnit or GoogleTest. `ut-results` reads, validates and merges these files, so the results of several runs can be combined and compared.
 
 ```mermaid
 flowchart LR
     C["ut-core binary, CUnit"] -- "-r file" --> F[("test-results/1 YAML")]
     G["ut-core binary, GoogleTest"] -- "-r file" --> F
-    P["python_raft, ut-raft"] -- "merge" --> F
+    F -- "merge several runs" --> F
     F --> T["ut-results: validate, show, diff, flaky, export"]
 ```
 
-The schema is published as JSON Schema in [test-results-1.json](../tools/results/src/ut_results/schema/test-results-1.json). The `ut-results` Python package in [tools/results](../tools/results) reads, validates and merges files; producers and readers depend on a pinned version of it rather than copying the schema.
+The schema is published as JSON Schema in [test-results-1.json](../tools/results/src/ut_results/schema/test-results-1.json). The `ut-results` Python package in [tools/results](../tools/results) reads, validates and merges files; anything that reads or writes the format depends on a pinned version of it rather than copying the schema.
 
 ## Versioning
 
