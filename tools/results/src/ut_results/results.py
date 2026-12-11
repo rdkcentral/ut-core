@@ -135,6 +135,8 @@ def load_file(path):
             text = handle.read()
     except OSError as error:
         raise ResultsError(f"{path}: {error.strerror}") from None
+    except UnicodeDecodeError:
+        raise ResultsError(f"{path}: not UTF-8 text") from None
     return load(text, str(path))
 
 

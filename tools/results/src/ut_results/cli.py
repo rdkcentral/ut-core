@@ -159,6 +159,11 @@ def run(args):
         quarantine, _ = report.load_quarantine(args.quarantine)
         found = report.flaky(_history(args.paths), since)
         if args.json:
+            for item in found:
+                entry = report.is_quarantined(item["test"], quarantine)
+                item["quarantined"] = entry is not None
+                if entry is not None:
+                    item["approved_by"] = entry.get("approved_by")
             _write(json.dumps(found, indent=2) + "\n", None)
         else:
             _write(report.flaky_markdown(found, quarantine), None)

@@ -52,6 +52,8 @@ def load_quarantine(path):
             data = yaml.safe_load(handle) or {}
     except OSError as error:
         raise ResultsError(f"{path}: {error.strerror}") from None
+    except UnicodeDecodeError:
+        raise ResultsError(f"{path}: not UTF-8 text") from None
     except yaml.YAMLError as error:
         raise ResultsError(f"{path}: not valid YAML: {error}") from None
     entries = data.get("quarantine", []) if isinstance(data, dict) else None
@@ -300,11 +302,12 @@ def flaky(documents, since=None):
         commit = document["run"].get("commit") or document.get("source", {}).get("commit")
         target = document["run"].get("target") or {}
         target_name = target.get("device") or target.get("platform") or target.get("hostname")
-        for suite, test in iter_tests(document):
-            if test["status"] == "skipped":
+        # One observation per test per file: a merged file can hold the same
+        # suite/test twice, and the worst status stands for that run.
+        for name, status in _statuses(document).items():
+            if status == "skipped":
                 continue
-            key = (test_key(suite, test), commit, target_name)
-            groups.setdefault(key, []).append(test["status"])
+            groups.setdefault((name, commit, target_name), []).append(status)
 
     found = []
     for (name, commit, target_name), statuses in groups.items():
