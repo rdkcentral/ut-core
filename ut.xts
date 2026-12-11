@@ -18,9 +18,10 @@
 #  */
 #
 # xts commands for ut-core, used as "xts ut ...". From the ut-core
-# folder, install the tool the commands call and register this file once:
-#   pip install ./tools/results
-#   xts alias add ut ./ut.xts
+# folder, register it once:
+#   xts alias add ut .
+# Nothing to install: the commands run tools/results from this checkout
+# (xts tells them where it is in XTS_FILE_DIR). Needs xts 2.1 or later.
 brief: "ut-core test results: overview page (html or markdown), summary, validate, merge, diff, export, flaky"
 
 results:
@@ -28,54 +29,45 @@ results:
   html:
     description: "Write an HTML overview of every results file under a folder (default: this folder, recursively). Options: -o <page> (default results-overview.html), --title <text>"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results html $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" html $@
     params: {passthrough: true}
   markdown:
     description: "Write the same overview as Markdown, which renders on GitHub (default: results-overview.md). Same options as html"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results markdown $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" markdown $@
     params: {passthrough: true}
   summary:
     description: "One line of totals per results file"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results summary $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" summary $@
     params: {passthrough: true}
   show:
     description: "Markdown summary of one results file"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results show $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" show $@
     params: {passthrough: true}
   validate:
     description: "Check results files against the test-results/1 schema"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results validate $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" validate $@
     params: {passthrough: true}
   merge:
     description: "Combine results files into one; -o <file> to write it"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results merge $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" merge $@
     params: {passthrough: true}
   diff:
     description: "Compare a previous and a current results file; exits 1 on new failures"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results diff $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" diff $@
     params: {passthrough: true}
   export:
     description: "Convert a results file to --json or --junit"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results export $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" export $@
     params: {passthrough: true}
   flaky:
     description: "Tests whose status changed on the same commit and target; --since YYYY-MM-DD"
     command: |
-      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install ./tools/results from the ut-core folder" >&2; exit 2; }
-      ut-results flaky $@
+      "${XTS_FILE_DIR:?register ut.xts from a ut-core checkout with xts 2.1 or later: xts alias add ut <ut-core folder>}/tools/results/ut-results" flaky $@
     params: {passthrough: true}
