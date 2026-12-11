@@ -33,6 +33,9 @@ dependencies = ["PyYAML>=5.1"]
 [project.optional-dependencies]
 test = ["pytest", "jsonschema>=4"]
 
+[project.scripts]
+ut-results = "ut_results.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/rdkcentral/ut-core"
 

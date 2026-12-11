@@ -97,3 +97,30 @@ In console mode the file holds each test's last run, written when the console ex
 ## Merging
 
 `ut-results merge` combines files into one run-level file. Suites are kept in order and totals are recounted. `run.started` is the earliest start and `run.duration_s` the sum. `run.target`, `run.profile` and `run.commit` are kept when every input agrees. Packages, measurements and coverage files are concatenated.
+
+## Commands
+
+Install with `pip install ./tools/results` (Python 3.9 or later, PyYAML). Every command reads YAML or JSON results files.
+
+| Command | Does | Exit code |
+|---|---|---|
+| `ut-results validate FILE...` | Checks each file against its schema | 1 if any file is invalid |
+| `ut-results show FILE [--slowest N] [--quarantine Q]` | Markdown summary: totals, failures, slowest tests, interface coverage, quarantined tests | 0 |
+| `ut-results summary FILE...` | One line of totals per file | 0 |
+| `ut-results merge FILE... [-o OUT] [--id ID]` | Combines files into one run-level file | 0 |
+| `ut-results diff PREVIOUS CURRENT [--json]` | New failures, fixes, new tests, removed tests | 1 if there are new failures |
+| `ut-results export FILE --json\|--junit [-o OUT]` | Converts to JSON, or to JUnit XML for CI dashboards | 0 |
+| `ut-results flaky PATH... [--since YYYY-MM-DD] [--quarantine Q] [--json]` | Tests whose status changed between runs on the same commit and target, with each one's pass rate. A directory is searched for `*.yaml`, `*.yml` and `*.json`; files that aren't results are skipped with a warning. | 1 if any test is flaky |
+
+Every command exits 2 when a file can't be read or isn't a supported results file.
+
+`flaky` groups runs by commit (`run.commit`, else `source.commit`) and target (`run.target.device`, else `run.target.platform`). Runs that record neither are grouped together.
+
+The quarantine file lists tests a person has agreed to set aside. An entry counts only once `approved_by` is filled in; `test` is `<suite>/<test>`, or `<suite>/*` for a whole suite.
+
+```yaml
+quarantine:
+  - test: "L1 dsAudio/Set volume rejects out-of-range value"
+    reason: "Fails one run in five on llama"
+    approved_by: "A. Person"
+```
