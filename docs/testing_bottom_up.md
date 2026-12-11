@@ -23,6 +23,46 @@ How a brick's tests are written, run and reported, from the test code on the tar
 
 Anything not built yet is marked **Planned** and links its GitHub issue. In the diagrams, planned parts have a dashed outline.
 
+## The big picture of testing
+
+Where this fits among everything that runs a test. The highlighted box is the suite binary, built from ut-core and ut-control, testing one brick; dashed parts are planned.
+
+```mermaid
+flowchart LR
+  subgraph who["Who runs tests"]
+    direction TB
+    dev(["Developer<br/>L1 to L4, before commit"])
+    lrm(["Layer Release Manager<br/>L5, at the wall gate"])
+    ci(["CI job"])
+    agent(["AI agent<br/>over MCP, xts_core #84"])
+  end
+  xts["xts<br/>one command runner<br/>for every framework"]
+  subgraph host["Test host"]
+    raft["ut-raft + python_raft<br/>drive the suite menu,<br/>rack config, consoles"]
+  end
+  alloc["XTS allocator<br/>books a device,<br/>gives it back"]
+  subgraph box["Device: real in a rack, or vDevice (xts_allocator_server #42)"]
+    direction TB
+    suite["Suite binary<br/>ut-core + ut-control"]
+    brick["Brick under test"]
+    suite --> brick
+  end
+  results[("Results<br/>one file, ut-core #273")]
+  dev --> xts
+  lrm --> xts
+  ci --> xts
+  agent -.-> xts
+  xts -->|"book, release"| alloc
+  alloc -->|"slot"| box
+  xts -->|"run suites"| raft
+  raft -->|"console"| suite
+  suite -.-> results
+  classDef planned stroke-dasharray: 6 4,stroke:#888,color:#555
+  classDef here fill:#fff3b0,stroke:#b8860b,stroke-width:3px
+  class agent,results planned
+  class suite here
+```
+
 ## The test ladder
 
 ```mermaid

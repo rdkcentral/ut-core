@@ -38,6 +38,32 @@ Twenty minutes. Bottom up: the ladder, the suite binary on the target, the host 
 
 ---
 
+# What is it?
+
+- **ut-core**: the C/C++ test framework built into every suite binary (CUnit or GTest)
+- **ut-control**: on the same target, lets a test be driven and checked from outside
+- **ut-raft and python_raft**: on the test host, drive the suite and the device's consoles
+- Together they run a brick's tests, from L1 on the build host to L5 at the wall gate
+
+<!--
+Four repos, one job: prove a brick works, at every rung of the ladder. ut-core is the part inside the suite binary; the rest drive it.
+-->
+
+---
+
+# The big picture of testing
+
+![w:1150](../diagrams/big_picture.svg)
+
+- Highlighted: the suite binary, built from ut-core and ut-control, testing one brick
+- Dashed: planned, with its ticket
+
+<!--
+Testing ends at the highlighted box: the suite binary on the device. This talk works up from there to the host tools and xts.
+-->
+
+---
+
 # The test ladder
 
 ![w:1150](../diagrams/test_ladder.svg)
