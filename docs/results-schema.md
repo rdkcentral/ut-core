@@ -132,11 +132,12 @@ quarantine:
 
 ## From xts
 
-`ut.xts`, in the root of ut-core, puts the same commands under `xts ut results`. From the ut-core folder, install the tool and register the file once:
+`ut.xts`, in the root of ut-core, puts the same commands under `xts ut results`. Register it once from the ut-core folder:
 
 ```sh
-pip install ./tools/results
-xts alias add ut ./ut.xts
+xts alias add ut .
 ```
+
+Nothing is installed: xts tells each command which folder its `.xts` file came from (`XTS_FILE_DIR`), and the command runs `tools/results/ut-results` from this checkout. That needs xts 2.1 or later and `python3` with PyYAML. To use `ut-results` on its own, run `tools/results/ut-results` directly.
 
 Then, for example, `xts ut results markdown` or `xts ut results html` writes an overview of every results file under the current folder, and `xts ut results html out/nightly -o nightly.html` one of a given folder. The page has no scripts and loads nothing from the network, so it can be attached to a CI run or sent as a file.
