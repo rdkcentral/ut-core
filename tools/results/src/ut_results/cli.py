@@ -18,7 +18,7 @@
 #  */
 """Command line: ``ut-results <command>``.
 
-Commands: validate, show, summary, merge, diff, export, flaky. Exit codes:
+Commands: validate, show, summary, merge, diff, export, flaky, html. Exit codes:
 0 success, 1 the check failed (invalid file, new failures, flaky tests
 found), 2 usage or read error.
 """
@@ -28,7 +28,7 @@ import json
 import pathlib
 import sys
 
-from ut_results import __version__, report
+from ut_results import __version__, html, report
 from ut_results.results import ResultsError, dump, load_file, merge
 
 
@@ -75,6 +75,13 @@ def build_parser():
     sub.add_argument("--since", metavar="YYYY-MM-DD", help="ignore runs that started before this date")
     sub.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
     _add_quarantine(sub)
+
+    sub = commands.add_parser("html", help="an HTML overview of every results file under a folder")
+    sub.add_argument("path", nargs="?", help="results folder (searched recursively) or one file; "
+                                             "default: the current folder")
+    sub.add_argument("-o", "--output", default="results-overview.html",
+                     help="page to write (default: results-overview.html in the current folder)")
+    sub.add_argument("--title", default="Test results overview")
     return parser
 
 
@@ -152,6 +159,27 @@ def run(args):
         else:
             _write(report.flaky_markdown(found, quarantine), None)
         return 1 if found else 0
+
+    if args.command == "html":
+        # xts 2.0 can hand arguments over with surrounding spaces.
+        args.path = args.path.strip() if args.path else None
+        args.output = args.output.strip()
+        if not args.path:
+            args.path = "."
+            print(f"ut-results: no results folder given; searching {pathlib.Path.cwd()} and below",
+                  file=sys.stderr)
+        found, problems, ignored = html.find_results(args.path)
+        for name, reason in problems:
+            print(f"ut-results: skipped {name}: {reason}", file=sys.stderr)
+        page = html.render(found, problems, root=args.path, title=args.title.strip(), ignored=ignored)
+        try:
+            _write(page, args.output)
+        except OSError as error:
+            raise ResultsError(f"cannot write {args.output}: {error.strerror}") from None
+        failed = sum(html._totals(d)["failed"] + html._totals(d)["errors"] for _, d in found)
+        print(f"Wrote {args.output}: {len(found)} results file(s), {failed} failed or errored test(s)"
+              + (f", {len(problems)} file(s) skipped" if problems else ""))
+        return 0
 
     raise AssertionError(args.command)
 
