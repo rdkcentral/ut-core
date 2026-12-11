@@ -114,3 +114,18 @@ def test_an_unwritable_page_is_a_plain_error(capsys, tree):
 def test_find_results_refuses_a_missing_path(tmp_path):
     with pytest.raises(ResultsError):
         find_results(tmp_path / "missing")
+
+
+def test_the_example_history_is_valid_and_shows_each_kind_of_result():
+    found, problems, _ = find_results(EXAMPLES / "history")
+    assert len(found) == 75 and not problems
+    page = render(found, root="history")
+    assert "suite setup failed: no HDMI input on the vDevice" in page   # errors
+    assert "Ping every logical address" in page                         # the flaky one
+    assert "not supported on a vDevice" in page                         # skipped
+
+
+def test_the_example_history_has_one_flaky_test():
+    from ut_results.report import flaky
+    found, _, _ = find_results(EXAMPLES / "history")
+    assert {item["test"] for item in flaky([d for _, d in found])} == {"L2 hdmiCec/Ping every logical address"}

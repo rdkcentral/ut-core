@@ -1,0 +1,86 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-07T01:24:00Z-hal_dsAudio-vdev-x86-1
+  started: '2026-12-07T01:24:00Z'
+  duration_s: 6.478
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: cunit
+  target:
+    platform: vdevice
+    device: vdev-x86-1
+    software: rdk-e-2.3
+    arch: x86_64
+    kind: vdevice
+    hostname: vdev-x86-1
+  profile:
+  - profiles/vdevice/dsAudio.yaml
+  commit: 4f1c2a9
+totals:
+  passed: 9
+  failed: 1
+  skipped: 3
+  errors: 0
+interface_coverage:
+  functions: 64
+  tested: 61
+  untested:
+  - dsAudioGetMS12Caps
+  - dsAudioSetMS12Profile
+  - dsGetAudioDelay
+suites:
+- name: L1 dsAudio
+  level: L1
+  tests:
+  - name: Initialise and terminate
+    status: passed
+    duration_s: 0.004
+  - name: Get audio port returns a valid handle
+    status: passed
+    duration_s: 0.006
+  - name: Get audio port rejects a bad index
+    status: passed
+    duration_s: 0.002
+  - name: Set volume rejects out-of-range value
+    status: failed
+    duration_s: 0.003
+    message: 'UT_ASSERT_EQUAL(ret, dsERR_INVALID_PARAM) failed: got 0'
+    location: test_l1_dsAudio.c:412
+  - name: Get and set mute
+    status: passed
+    duration_s: 0.005
+  - name: Get encoding
+    status: passed
+    duration_s: 0.004
+  - name: Get stereo mode
+    status: passed
+    duration_s: 0.004
+- name: L2 dsAudio
+  level: L2
+  tests:
+  - name: Mute and unmute every port
+    status: passed
+    duration_s: 1.25
+  - name: Volume ramp on every port
+    status: passed
+    duration_s: 2.8
+  - name: Stereo modes round trip
+    status: passed
+    duration_s: 0.9
+  - name: MS12 profiles
+    status: skipped
+    duration_s: 0.0
+    message: 'platform profile: MS12 not supported'
+- name: L3 dsAudio
+  level: L3
+  tests:
+  - name: Play a stream at each sample rate
+    status: skipped
+    duration_s: 0.0
+    message: not supported on a vDevice
+  - name: ATMOS pass-through
+    status: skipped
+    duration_s: 0.0
+    message: not supported on a vDevice

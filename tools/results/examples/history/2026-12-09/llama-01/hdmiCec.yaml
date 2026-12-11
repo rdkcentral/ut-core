@@ -1,0 +1,58 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-09T04:10:00Z-hal_hdmiCec-llama-01
+  started: '2026-12-09T04:10:00Z'
+  duration_s: 9.673
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: gtest
+  target:
+    platform: llama
+    device: llama-01
+    software: rdk-e-2.3
+    arch: armv7at2hf-neon
+    kind: device
+    hostname: llama-01
+  profile:
+  - profiles/llama/hdmiCec.yaml
+  commit: 9b07de3
+totals:
+  passed: 7
+  failed: 0
+  skipped: 0
+  errors: 0
+interface_coverage:
+  functions: 21
+  tested: 20
+  untested:
+  - HdmiCecSetRxCallback
+suites:
+- name: L1 hdmiCec
+  level: L1
+  tests:
+  - name: Open and close
+    status: passed
+    duration_s: 0.004
+  - name: Get logical address
+    status: passed
+    duration_s: 0.003
+  - name: Add logical address rejects a bad address
+    status: passed
+    duration_s: 0.002
+  - name: Transmit rejects a null buffer
+    status: passed
+    duration_s: 0.002
+- name: L2 hdmiCec
+  level: L2
+  tests:
+  - name: Ping every logical address
+    status: passed
+    duration_s: 4.664
+  - name: Image View On wakes the TV
+    status: passed
+    duration_s: 2.332
+  - name: Standby is broadcast
+    status: passed
+    duration_s: 1.166

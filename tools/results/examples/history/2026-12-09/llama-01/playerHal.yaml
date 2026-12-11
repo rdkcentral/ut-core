@@ -1,0 +1,61 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-09T05:10:00Z-hal_playerHal-llama-01
+  started: '2026-12-09T05:10:00Z'
+  duration_s: 25.472
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: gtest
+  target:
+    platform: llama
+    device: llama-01
+    software: rdk-e-2.3
+    arch: armv7at2hf-neon
+    kind: device
+    hostname: llama-01
+  profile:
+  - profiles/llama/playerHal.yaml
+  commit: 9b07de3
+totals:
+  passed: 6
+  failed: 1
+  skipped: 0
+  errors: 0
+interface_coverage:
+  functions: 47
+  tested: 45
+  untested:
+  - setPlaybackRate
+  - setVideoMute
+suites:
+- name: L1 player
+  level: L1
+  tests:
+  - name: Create and destroy
+    status: passed
+    duration_s: 0.011
+  - name: Open rejects an empty URL
+    status: passed
+    duration_s: 0.003
+  - name: Set volume rejects out-of-range value
+    status: passed
+    duration_s: 0.002
+- name: L2 player
+  level: L2
+  tests:
+  - name: Play, pause and resume
+    status: passed
+    duration_s: 6.678
+  - name: Seek forward and back
+    status: passed
+    duration_s: 8.374
+  - name: Switch audio track
+    status: passed
+    duration_s: 3.604
+  - name: Underflow is reported
+    status: failed
+    duration_s: 5.3
+    message: "Expected underflow event within 2000 ms\n  Actual: none received"
+    location: test_l2_player.cpp:244

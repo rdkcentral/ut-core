@@ -1,0 +1,52 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-09T03:17:00Z-hal_deepSleep-zebu-04
+  started: '2026-12-09T03:17:00Z'
+  duration_s: 34.895
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: cunit
+  target:
+    platform: zebu
+    device: zebu-04
+    software: rdk-e-2.3
+    arch: aarch64
+    kind: device
+    hostname: zebu-04
+  profile:
+  - profiles/zebu/deepSleep.yaml
+  commit: 9b07de3
+totals:
+  passed: 4
+  failed: 0
+  skipped: 1
+  errors: 0
+interface_coverage:
+  functions: 12
+  tested: 12
+  untested: []
+suites:
+- name: L1 deepSleep
+  level: L1
+  tests:
+  - name: Initialise and terminate
+    status: passed
+    duration_s: 0.002
+  - name: Set wake-up time rejects zero
+    status: passed
+    duration_s: 0.001
+  - name: Get last wake-up reason
+    status: passed
+    duration_s: 0.002
+- name: L2 deepSleep
+  level: L2
+  tests:
+  - name: Sleep and wake on timer
+    status: passed
+    duration_s: 33.39
+  - name: Sleep and wake on IR key
+    status: skipped
+    duration_s: 0.0
+    message: needs a person to press a key (HUMAN_L2)

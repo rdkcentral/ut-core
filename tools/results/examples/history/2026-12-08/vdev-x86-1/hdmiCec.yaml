@@ -1,0 +1,58 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-08T04:24:00Z-hal_hdmiCec-vdev-x86-1
+  started: '2026-12-08T04:24:00Z'
+  duration_s: 9.442
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: gtest
+  target:
+    platform: vdevice
+    device: vdev-x86-1
+    software: rdk-e-2.3
+    arch: x86_64
+    kind: vdevice
+    hostname: vdev-x86-1
+  profile:
+  - profiles/vdevice/hdmiCec.yaml
+  commit: 4f1c2a9
+totals:
+  passed: 7
+  failed: 0
+  skipped: 0
+  errors: 0
+interface_coverage:
+  functions: 21
+  tested: 20
+  untested:
+  - HdmiCecSetRxCallback
+suites:
+- name: L1 hdmiCec
+  level: L1
+  tests:
+  - name: Open and close
+    status: passed
+    duration_s: 0.004
+  - name: Get logical address
+    status: passed
+    duration_s: 0.003
+  - name: Add logical address rejects a bad address
+    status: passed
+    duration_s: 0.002
+  - name: Transmit rejects a null buffer
+    status: passed
+    duration_s: 0.002
+- name: L2 hdmiCec
+  level: L2
+  tests:
+  - name: Ping every logical address
+    status: passed
+    duration_s: 4.532
+  - name: Image View On wakes the TV
+    status: passed
+    duration_s: 2.266
+  - name: Standby is broadcast
+    status: passed
+    duration_s: 1.133

@@ -1,0 +1,53 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-07T03:24:00Z-hal_deepSleep-vdev-x86-1
+  started: '2026-12-07T03:24:00Z'
+  duration_s: 1.505
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: cunit
+  target:
+    platform: vdevice
+    device: vdev-x86-1
+    software: rdk-e-2.3
+    arch: x86_64
+    kind: vdevice
+    hostname: vdev-x86-1
+  profile:
+  - profiles/vdevice/deepSleep.yaml
+  commit: 4f1c2a9
+totals:
+  passed: 3
+  failed: 0
+  skipped: 2
+  errors: 0
+interface_coverage:
+  functions: 12
+  tested: 12
+  untested: []
+suites:
+- name: L1 deepSleep
+  level: L1
+  tests:
+  - name: Initialise and terminate
+    status: passed
+    duration_s: 0.002
+  - name: Set wake-up time rejects zero
+    status: passed
+    duration_s: 0.001
+  - name: Get last wake-up reason
+    status: passed
+    duration_s: 0.002
+- name: L2 deepSleep
+  level: L2
+  tests:
+  - name: Sleep and wake on timer
+    status: skipped
+    duration_s: 0.0
+    message: not supported on a vDevice
+  - name: Sleep and wake on IR key
+    status: skipped
+    duration_s: 0.0
+    message: needs a person to press a key (HUMAN_L2)

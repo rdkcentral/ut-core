@@ -1,0 +1,64 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-11T02:24:00Z-hal_dsHdmiIn-vdev-x86-1
+  started: '2026-12-11T02:24:00Z'
+  duration_s: 1.511
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: cunit
+  target:
+    platform: vdevice
+    device: vdev-x86-1
+    software: rdk-e-2.3
+    arch: x86_64
+    kind: vdevice
+    hostname: vdev-x86-1
+  profile:
+  - profiles/vdevice/dsHdmiIn.yaml
+  commit: c2e81f0
+totals:
+  passed: 4
+  failed: 0
+  skipped: 0
+  errors: 3
+interface_coverage:
+  functions: 38
+  tested: 37
+  untested:
+  - dsHdmiInSetVRRSupport
+suites:
+- name: L1 dsHdmiIn
+  level: L1
+  tests:
+  - name: Initialise and terminate
+    status: passed
+    duration_s: 0.003
+  - name: Get number of inputs
+    status: passed
+    duration_s: 0.002
+  - name: Select port rejects a bad port
+    status: passed
+    duration_s: 0.002
+  - name: Get supported game features
+    status: passed
+    duration_s: 0.004
+- name: L2 dsHdmiIn
+  level: L2
+  tests:
+  - name: Hot plug is reported on each port
+    status: error
+    duration_s: 0.0
+    message: 'suite setup failed: no HDMI input on the vDevice'
+    location: test_l2_dsHdmiIn.c:88
+  - name: Signal status after select
+    status: error
+    duration_s: 0.0
+    message: 'suite setup failed: no HDMI input on the vDevice'
+    location: test_l2_dsHdmiIn.c:88
+  - name: EDID version round trip
+    status: error
+    duration_s: 0.0
+    message: 'suite setup failed: no HDMI input on the vDevice'
+    location: test_l2_dsHdmiIn.c:88
