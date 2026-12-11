@@ -1,0 +1,75 @@
+# /*
+#  * If not stated otherwise in this file or this component's LICENSE file the
+#  * following copyright and licenses apply:
+#  *
+#  * Copyright 2026 RDK Management
+#  *
+#  * Licensed under the Apache License, Version 2.0 (the "License");
+#  * you may not use this file except in compliance with the License.
+#  * You may obtain a copy of the License at
+#  *
+#  * http://www.apache.org/licenses/LICENSE-2.0
+#  *
+#  * Unless required by applicable law or agreed to in writing, software
+#  * distributed under the License is distributed on an "AS IS" BASIS,
+#  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  * See the License for the specific language governing permissions and
+#  * limitations under the License.
+#  */
+#
+# xts commands for ut-core, used as "xts ut ...". Register once:
+#   xts alias add ut ./ut-core/xts/ut.xts
+# The commands call the ut-results tool from tools/results:
+#   pip install ./ut-core/tools/results
+brief: "ut-core test results: overview page, summary, validate, merge, diff, export, flaky"
+
+results:
+  description: "Work with test-results/1 files written by ut-core test binaries (-r <file>)"
+  html:
+    description: "Write an HTML overview of every results file under a folder (default: this folder, recursively). Options: -o <page> (default results-overview.html), --title <text>"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results html $@
+    params: {passthrough: true}
+  summary:
+    description: "One line of totals per results file"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results summary $@
+    params: {passthrough: true}
+  show:
+    description: "Markdown summary of one results file"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results show $@
+    params: {passthrough: true}
+  validate:
+    description: "Check results files against the test-results/1 schema"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results validate $@
+    params: {passthrough: true}
+  merge:
+    description: "Combine results files into one; -o <file> to write it"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results merge $@
+    params: {passthrough: true}
+  diff:
+    description: "Compare a previous and a current results file; exits 1 on new failures"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results diff $@
+    params: {passthrough: true}
+  export:
+    description: "Convert a results file to --json or --junit"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results export $@
+    params: {passthrough: true}
+  flaky:
+    description: "Tests whose status changed on the same commit and target; --since YYYY-MM-DD"
+    command: |
+      command -v ut-results >/dev/null || { echo "ut-results is not installed: pip install <ut-core>/tools/results" >&2; exit 2; }
+      ut-results flaky $@
+    params: {passthrough: true}

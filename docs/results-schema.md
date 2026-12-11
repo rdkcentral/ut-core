@@ -111,6 +111,7 @@ Install with `pip install ./tools/results` (Python 3.9 or later, PyYAML). Every 
 | `ut-results diff PREVIOUS CURRENT [--json]` | New failures, fixes, new tests, removed tests | 1 if there are new failures |
 | `ut-results export FILE --json\|--junit [-o OUT]` | Converts to JSON, or to JUnit XML for CI dashboards | 0 |
 | `ut-results flaky PATH... [--since YYYY-MM-DD] [--quarantine Q] [--json]` | Tests whose status changed between runs on the same commit and target, with each one's pass rate. A directory is searched for `*.yaml`, `*.yml` and `*.json`; files that aren't results are skipped with a warning. | 1 if any test is flaky |
+| `ut-results html [PATH] [-o PAGE] [--title T]` | One self-contained HTML page: totals, every run, every failure with where it failed, and any file that could not be used and why. PATH is a folder searched recursively (default: the current folder) or one file; PAGE defaults to `results-overview.html`. A missing folder, or one with no results files, is an error that says so. | 0, or 2 if nothing could be read |
 
 Every command exits 2 when a file can't be read or isn't a supported results file.
 
@@ -124,3 +125,14 @@ quarantine:
     reason: "Fails one run in five on llama"
     approved_by: "A. Person"
 ```
+
+## From xts
+
+`xts/ut.xts` puts the same commands under `xts ut results`. Install the tool and register the file once:
+
+```sh
+pip install ./ut-core/tools/results
+xts alias add ut ./ut-core/xts/ut.xts
+```
+
+Then, for example, `xts ut results html` writes an overview of every results file under the current folder, and `xts ut results html out/nightly -o nightly.html` one of a given folder. The page has no scripts and loads nothing from the network, so it can be attached to a CI run or sent as a file.
