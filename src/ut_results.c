@@ -33,6 +33,9 @@
 #include <string.h>
 #include <stdbool.h>
 #include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 
 #include <ut.h>
@@ -43,7 +46,7 @@
 #define UT_VERSION "Not Defined"
 #endif
 
-#define UT_RESULTS_PROFILE_SIZE (1024)
+#define UT_RESULTS_MAX_PROFILES (16)
 
 typedef struct
 {
@@ -64,7 +67,8 @@ typedef struct
 } UT_result_suite_t;
 
 static char *gResultsPath = NULL;
-static char gProfiles[UT_RESULTS_PROFILE_SIZE] = "";
+static char *gProfiles[UT_RESULTS_MAX_PROFILES];
+static int gProfileCount = 0;
 static char gProgram[64] = "ut-core";
 static char gBackend[16] = "";
 static char gStarted[32] = "";
@@ -130,13 +134,20 @@ bool UT_results_enabled(void)
 
 void UT_results_add_profile(const char *szPath)
 {
-    size_t used = strlen(gProfiles);
-
     if (szPath == NULL)
     {
         return;
     }
-    snprintf(gProfiles + used, sizeof(gProfiles) - used, "%s%s", used ? ", " : "", szPath);
+    if (gProfileCount == UT_RESULTS_MAX_PROFILES)
+    {
+        UT_LOG_ERROR("Results: more than %d profiles, [%s] not recorded", UT_RESULTS_MAX_PROFILES, szPath);
+        return;
+    }
+    gProfiles[gProfileCount] = copyString(szPath);
+    if (gProfiles[gProfileCount] != NULL)
+    {
+        gProfileCount++;
+    }
 }
 
 void UT_results_set_program(const char *szArgv0)
@@ -263,10 +274,29 @@ static const char *levelName(UT_groupID_t level)
     return gLevelNames[level];
 }
 
+/* Create the file 0644 (before umask), not fopen's 0666. */
+static FILE *openResultsFile(const char *szPath)
+{
+    FILE *pFile;
+    int fd = open(szPath, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+
+    if (fd < 0)
+    {
+        return NULL;
+    }
+    pFile = fdopen(fd, "w");
+    if (pFile == NULL)
+    {
+        close(fd);
+    }
+    return pFile;
+}
+
 UT_status_t UT_results_write(void)
 {
     FILE *pFile;
     struct utsname host;
+    bool haveHost;
     int totals[4] = { 0, 0, 0, 0 };
     double duration = UT_results_now() - gStartedMono;
 
@@ -276,7 +306,7 @@ UT_status_t UT_results_write(void)
         return UT_STATUS_OK;
     }
 
-    pFile = fopen(gResultsPath, "w");
+    pFile = openResultsFile(gResultsPath);
     if (pFile == NULL)
     {
         UT_LOG_ERROR("Results: can't write [%s]", gResultsPath);
@@ -293,10 +323,13 @@ UT_status_t UT_results_write(void)
     }
 
     fprintf(pFile, "schema: test-results/1\n");
+    haveHost = (uname(&host) == 0);
     fprintf(pFile, "run:\n  id: ");
     {
-        char id[128];
-        snprintf(id, sizeof(id), "%s-%s", gStarted, gProgram);
+        /* Host and pid keep runs started in the same second apart. */
+        char id[256];
+        snprintf(id, sizeof(id), "%s-%s-%s-%ld", gStarted, gProgram,
+                 haveHost ? host.nodename : "unknown", (long)getpid());
         writeString(pFile, id);
     }
     fprintf(pFile, "\n  started: ");
@@ -307,7 +340,7 @@ UT_status_t UT_results_write(void)
     fprintf(pFile, "\n    backend: ");
     writeString(pFile, gBackend);
     fprintf(pFile, "\n");
-    if (uname(&host) == 0)
+    if (haveHost)
     {
         fprintf(pFile, "  target:\n    arch: ");
         writeString(pFile, host.machine);
@@ -315,11 +348,15 @@ UT_status_t UT_results_write(void)
         writeString(pFile, host.nodename);
         fprintf(pFile, "\n");
     }
-    if (gProfiles[0] != '\0')
+    if (gProfileCount > 0)
     {
-        fprintf(pFile, "  profile: ");
-        writeString(pFile, gProfiles);
-        fprintf(pFile, "\n");
+        fprintf(pFile, "  profile:\n");
+        for (int i = 0; i < gProfileCount; i++)
+        {
+            fprintf(pFile, "    - ");
+            writeString(pFile, gProfiles[i]);
+            fprintf(pFile, "\n");
+        }
     }
     fprintf(pFile, "totals:\n  passed: %d\n  failed: %d\n  skipped: %d\n  errors: %d\n",
             totals[UT_RESULT_PASSED], totals[UT_RESULT_FAILED], totals[UT_RESULT_SKIPPED], totals[UT_RESULT_ERROR]);

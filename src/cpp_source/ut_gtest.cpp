@@ -24,6 +24,7 @@
 #include <iomanip>
 #include <regex>
 #include <algorithm>
+#include <map>
 
 static TestMode_t  gTestMode;
 static std::unordered_map<std::string, UT_groupID_t> gSuiteLevels; /*!< Suite name to group, for the results file */
@@ -58,6 +59,151 @@ struct TestSuiteInfo {
 
 // Initialize static variables
 std::unordered_map<std::string, UT_groupID_t> UTCore::suiteToGroup;
+
+/** @brief One test's outcome, kept for the results file. */
+struct UTResultRecord
+{
+    UT_result_status_t status;
+    double duration;
+    std::string message;
+    std::string location;
+};
+
+/** @brief A failure raised in a suite's SetUpTestSuite(). */
+struct UTSuiteSetupFailure
+{
+    std::string message;
+    std::string location;
+};
+
+/*!< Outcome of every test run so far, keyed by suite and test name; the last run of a test wins */
+static std::map<std::pair<std::string, std::string>, UTResultRecord> gResultCache;
+/*!< Suites whose SetUpTestSuite() failed in the current GoogleTest invocation */
+static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteSetupFailures;
+
+/**
+ * @brief Records failures raised in SetUpTestSuite().
+ *
+ * GoogleTest reports them on the suite and then skips each of its tests,
+ * which would make a broken suite look skipped. A failure reported after
+ * a suite starts and before its first test starts came from SetUpTestSuite().
+ */
+class UTSuiteSetupListener : public ::testing::EmptyTestEventListener
+{
+public:
+    void OnTestIterationStart(const ::testing::UnitTest & /*unit_test*/, int /*iteration*/) override
+    {
+        gSuiteSetupFailures.clear();
+    }
+
+    void OnTestSuiteStart(const ::testing::TestSuite &test_suite) override
+    {
+        mSuite = test_suite.name();
+        mInSetup = true;
+    }
+
+    void OnTestStart(const ::testing::TestInfo & /*test_info*/) override
+    {
+        mInSetup = false;
+    }
+
+    void OnTestSuiteEnd(const ::testing::TestSuite & /*test_suite*/) override
+    {
+        mInSetup = false;
+    }
+
+    void OnTestPartResult(const ::testing::TestPartResult &part) override
+    {
+        if (!mInSetup || !part.failed())
+        {
+            return;
+        }
+        UTSuiteSetupFailure &failure = gSuiteSetupFailures[mSuite];
+        if (!failure.message.empty())
+        {
+            failure.message += "\n";
+        }
+        failure.message += part.summary();
+        if (failure.location.empty() && part.file_name() != nullptr)
+        {
+            failure.location = std::string(part.file_name()) + ":" + std::to_string(part.line_number());
+        }
+    }
+
+private:
+    std::string mSuite;
+    bool mInSetup = false;
+};
+
+/**
+ * @brief Keeps the outcome of each test the last GoogleTest invocation ran.
+ *
+ * Console mode runs GoogleTest once per command, and GoogleTest keeps only
+ * the latest invocation's results, so each run is cached here and the file
+ * is written from the cache when the run ends.
+ */
+static void cacheRunResults()
+{
+    if (!UT_results_enabled())
+    {
+        return;
+    }
+
+    const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
+    for (int i = 0; i < unit_test.total_test_suite_count(); ++i)
+    {
+        const ::testing::TestSuite *test_suite = unit_test.GetTestSuite(i);
+        auto setupFailure = gSuiteSetupFailures.find(test_suite->name());
+
+        for (int j = 0; j < test_suite->total_test_count(); ++j)
+        {
+            const ::testing::TestInfo *test_info = test_suite->GetTestInfo(j);
+            const ::testing::TestResult *result = test_info->result();
+            UTResultRecord record{UT_RESULT_PASSED, 0.0, "", ""};
+
+            if (!test_info->should_run())
+            {
+                continue; /* Not part of this invocation: keep any earlier outcome */
+            }
+            if (setupFailure != gSuiteSetupFailures.end())
+            {
+                record.status = UT_RESULT_ERROR;
+                record.message = "SetUpTestSuite() failed: " + setupFailure->second.message;
+                record.location = setupFailure->second.location;
+            }
+            else if (result->Skipped())
+            {
+                record.status = UT_RESULT_SKIPPED;
+            }
+            else
+            {
+                if (result->Failed())
+                {
+                    record.status = UT_RESULT_FAILED;
+                    for (int k = 0; k < result->total_part_count(); ++k)
+                    {
+                        const ::testing::TestPartResult &part = result->GetTestPartResult(k);
+                        if (!part.failed())
+                        {
+                            continue;
+                        }
+                        if (!record.message.empty())
+                        {
+                            record.message += "\n";
+                        }
+                        record.message += part.summary();
+                        if (record.location.empty() && part.file_name() != nullptr)
+                        {
+                            record.location = std::string(part.file_name()) + ":" + std::to_string(part.line_number());
+                        }
+                    }
+                }
+                record.duration = result->elapsed_time() / 1000.0;
+            }
+            gResultCache[std::make_pair(std::string(test_suite->name()), std::string(test_info->name()))] = record;
+        }
+    }
+}
 
 class UTTestRunner
 {
@@ -96,6 +242,12 @@ public:
         // InitGoogleMock also initialises GoogleTest, and additionally installs
         // gmock's verification listener so unmet EXPECT_CALL()s fail the run.
         ::testing::InitGoogleMock(&argc, argv);
+        static bool listenerAdded = false;
+        if (!listenerAdded)
+        {
+            ::testing::UnitTest::GetInstance()->listeners().Append(new UTSuiteSetupListener);
+            listenerAdded = true;
+        }
         const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
         std::string filter = UTCore::UT_get_test_filter();
         std::vector<std::string> activeFilters;
@@ -300,7 +452,9 @@ public:
      */
     int runTests() const
     {
-        return RUN_ALL_TESTS();
+        int result = RUN_ALL_TESTS();
+        cacheRunResults();
+        return result;
     }
 
     /**
@@ -320,7 +474,9 @@ public:
         {
             setup();
         }
-        return RUN_ALL_TESTS();
+        int result = RUN_ALL_TESTS();
+        cacheRunResults();
+        return result;
     }
 
     /**
@@ -1269,11 +1425,13 @@ UT_status_t startup_system( void )
 }
 
 /**
- * @brief Hand every registered test from the last run to the results writer.
+ * @brief Hand every registered test to the results writer.
  *
- * A test the filter excluded (its group disabled with -d) or that called
- * UT_IGNORE_TEST() is skipped. Failure text is one line per failed
- * assertion; the location is the first failed assertion's file:line.
+ * Each test reports its latest cached outcome (see cacheRunResults()). A
+ * test no invocation ran (its group disabled with -d, or never selected in
+ * console mode) is skipped, as is one that called UT_IGNORE_TEST(). A test
+ * whose suite's SetUpTestSuite() failed is an error. Failure text is one
+ * line per failed assertion; the location is the first one's file:line.
  */
 static UT_status_t collectResults()
 {
@@ -1292,41 +1450,21 @@ static UT_status_t collectResults()
         for (int j = 0; j < test_suite->total_test_count(); ++j)
         {
             const ::testing::TestInfo *test_info = test_suite->GetTestInfo(j);
-            const ::testing::TestResult *result = test_info->result();
-            UT_result_status_t status = UT_RESULT_PASSED;
-            std::string message;
-            std::string location;
+            auto cached = gResultCache.find(std::make_pair(std::string(test_suite->name()), std::string(test_info->name())));
 
-            if (!test_info->should_run() || result->Skipped())
+            if (cached == gResultCache.end())
             {
-                status = UT_RESULT_SKIPPED;
+                UT_results_add_test(test_info->name(), UT_RESULT_SKIPPED, 0.0, nullptr, nullptr);
             }
-            else if (result->Failed())
+            else
             {
-                status = UT_RESULT_FAILED;
-                for (int k = 0; k < result->total_part_count(); ++k)
-                {
-                    const ::testing::TestPartResult &part = result->GetTestPartResult(k);
-                    if (!part.failed())
-                    {
-                        continue;
-                    }
-                    if (!message.empty())
-                    {
-                        message += "\n";
-                    }
-                    message += part.summary();
-                    if (location.empty() && part.file_name() != nullptr)
-                    {
-                        location = std::string(part.file_name()) + ":" + std::to_string(part.line_number());
-                    }
-                }
+                const UTResultRecord &record = cached->second;
+                UT_results_add_test(test_info->name(), record.status, record.duration,
+                                    record.message.c_str(), record.location.c_str());
             }
-
-            double duration = (status == UT_RESULT_SKIPPED) ? 0.0 : result->elapsed_time() / 1000.0;
-            UT_results_add_test(test_info->name(), status, duration, message.c_str(), location.c_str());
         }
     }
+    gResultCache.clear();
     return UT_results_write();
 }
 
