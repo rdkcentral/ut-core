@@ -173,7 +173,9 @@ static void cacheRunResults()
             }
             else if (result->Skipped())
             {
+                /* A runtime skip (UT_IGNORE_TEST) can follow real setup work: keep its time */
                 record.status = UT_RESULT_SKIPPED;
+                record.duration = result->elapsed_time() / 1000.0;
             }
             else
             {
