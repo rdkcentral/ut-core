@@ -56,9 +56,28 @@ static int gRegisterFailed;     /*!< Global Registration failed counter */
 static TestMode_t  gTestMode;
 static groupFlag_t gGroupFlag;
 
+/** Results of one test, recorded by the run interfaces' handlers. */
+typedef struct
+{
+    CU_pTest pTest;
+    bool ran;
+    UT_result_status_t status;
+    double start;
+    double duration;
+    char *message;
+    char *location;
+} UT_test_record_t;
+
+static UT_test_record_t *gRecords;
+static int gRecordCount;
+static int gRecordCapacity;
+static CU_pSuite gInitFailedSuites[MAX_GROUPS];
+static int gInitFailedCount;
+
 static int internalInit( void );
 static int internalClean( void );
 static void releaseGroups( void );
+static UT_status_t collectResults( void );
 
 /**
  * @brief Startup the system
@@ -123,6 +142,7 @@ void UT_Manage_Suite_Activation(int groupID, bool enable_disable)
 UT_status_t UT_run_tests( void )
 {
     CU_ErrorCode error;
+    UT_status_t resultsStatus;
     
     /* If any registration failed then stop here */
     if ( gRegisterFailed != 0 )
@@ -143,6 +163,8 @@ UT_status_t UT_run_tests( void )
             UT_toggle_suite_activation_based_on_groupID(gGroupFlag.group_value[i], gGroupFlag.switch_value[i]);
         }
     }
+
+    UT_results_begin( "cunit" );
 
     UT_LOG( UT_LOG_ASCII_GREEN"---- start of test run ----"UT_LOG_ASCII_NC );
     switch( get_test_mode() )
@@ -168,6 +190,8 @@ UT_status_t UT_run_tests( void )
         break;
     }
 
+    resultsStatus = collectResults();
+
     CU_cleanup_registry();
     releaseGroups();
     error = CU_get_error();
@@ -186,7 +210,7 @@ UT_status_t UT_run_tests( void )
 
     UT_exit();
 
-    return UT_STATUS_OK;
+    return resultsStatus;
 }
 
 UT_test_suite_t *UT_add_suite(const char *pTitle, UT_InitialiseFunction_t pInitFunction, UT_CleanupFunction_t pCleanupFunction)
@@ -310,3 +334,229 @@ static void releaseGroups( void )
 }
 
 
+
+static UT_test_record_t *findRecord( const CU_pTest pTest, bool create )
+{
+    for (int i = 0; i < gRecordCount; i++)
+    {
+        if (gRecords[i].pTest == pTest)
+        {
+            return &gRecords[i];
+        }
+    }
+    if (!create)
+    {
+        return NULL;
+    }
+    if (gRecordCount == gRecordCapacity)
+    {
+        int capacity = gRecordCapacity ? gRecordCapacity * 2 : 64;
+        UT_test_record_t *pGrown = (UT_test_record_t *)realloc(gRecords, capacity * sizeof(UT_test_record_t));
+        if (pGrown == NULL)
+        {
+            return NULL;
+        }
+        gRecords = pGrown;
+        gRecordCapacity = capacity;
+    }
+    memset(&gRecords[gRecordCount], 0, sizeof(UT_test_record_t));
+    gRecords[gRecordCount].pTest = pTest;
+    return &gRecords[gRecordCount++];
+}
+
+/* The suite initialised this time: drop it from the failed list. */
+static void clearInitFailed( const CU_pSuite pSuite )
+{
+    for (int i = 0; i < gInitFailedCount; i++)
+    {
+        if (gInitFailedSuites[i] == pSuite)
+        {
+            gInitFailedSuites[i] = gInitFailedSuites[--gInitFailedCount];
+            return;
+        }
+    }
+}
+
+void UT_cunit_results_test_start( const CU_pTest pTest )
+{
+    UT_test_record_t *pRecord = findRecord(pTest, true);
+
+    if (pRecord != NULL)
+    {
+        pRecord->start = UT_results_now();
+    }
+}
+
+/* Append text to a heap string, separating entries with a newline. */
+static char *appendLine( char *szText, const char *szLine )
+{
+    size_t used = szText ? strlen(szText) : 0;
+    size_t extra = strlen(szLine) + 2;
+    char *pGrown = (char *)realloc(szText, used + extra);
+
+    if (pGrown == NULL)
+    {
+        return szText;
+    }
+    snprintf(pGrown + used, extra, "%s%s", used ? "\n" : "", szLine);
+    return pGrown;
+}
+
+void UT_cunit_results_test_complete( const CU_pTest pTest, const CU_pFailureRecord pFailureList )
+{
+    UT_test_record_t *pRecord = findRecord(pTest, true);
+    CU_pFailureRecord pFailure;
+    bool failed = false;
+    bool inactive = false;
+
+    if (pRecord == NULL)
+    {
+        return;
+    }
+    pRecord->duration = UT_results_now() - pRecord->start;
+    pRecord->ran = true;
+    clearInitFailed(CU_get_current_suite());
+    free(pRecord->message);
+    free(pRecord->location);
+    pRecord->message = NULL;
+    pRecord->location = NULL;
+
+    for (pFailure = pFailureList; pFailure != NULL; pFailure = pFailure->pNext)
+    {
+        if (pFailure->pTest != pTest)
+        {
+            continue;
+        }
+        if (pFailure->type == CUF_TestInactive)
+        {
+            inactive = true;
+            continue;
+        }
+        failed = true;
+        pRecord->message = appendLine(pRecord->message, pFailure->strCondition ? pFailure->strCondition : "");
+        if (pRecord->location == NULL && pFailure->strFileName != NULL)
+        {
+            char location[512];
+            snprintf(location, sizeof(location), "%s:%u", pFailure->strFileName, pFailure->uiLineNumber);
+            pRecord->location = strdup(location);
+        }
+    }
+
+    if (failed)
+    {
+        pRecord->status = UT_RESULT_FAILED;
+    }
+    else if (inactive)
+    {
+        pRecord->status = UT_RESULT_SKIPPED;
+        pRecord->duration = 0;
+    }
+    else
+    {
+        pRecord->status = UT_RESULT_PASSED;
+    }
+}
+
+static bool suiteInitFailed( const CU_pSuite pSuite );
+
+void UT_cunit_results_suite_init_failed( const CU_pSuite pSuite )
+{
+    /* In console mode a suite can run, then fail to initialise on a later
+     * attempt: forget its earlier outcomes so the failure is what's reported. */
+    for (CU_pTest pTest = pSuite->pTest; pTest != NULL; pTest = pTest->pNext)
+    {
+        UT_test_record_t *pRecord = findRecord(pTest, false);
+
+        if (pRecord != NULL)
+        {
+            pRecord->ran = false;
+        }
+    }
+    if (!suiteInitFailed(pSuite) && gInitFailedCount < MAX_GROUPS)
+    {
+        gInitFailedSuites[gInitFailedCount++] = pSuite;
+    }
+}
+
+double UT_cunit_results_test_duration( const CU_pTest pTest )
+{
+    UT_test_record_t *pRecord = findRecord(pTest, false);
+
+    return (pRecord != NULL && pRecord->ran) ? pRecord->duration : 0.0;
+}
+
+static UT_groupID_t suiteGroup( const CU_pSuite pSuite )
+{
+    for (int i = 0; i < group_list.count; ++i)
+    {
+        if (group_list.groups[i]->pSuite == pSuite)
+        {
+            return group_list.groups[i]->groupId;
+        }
+    }
+    return UT_TESTS_UNKNOWN;
+}
+
+static bool suiteInitFailed( const CU_pSuite pSuite )
+{
+    for (int i = 0; i < gInitFailedCount; i++)
+    {
+        if (gInitFailedSuites[i] == pSuite)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * @brief Hand every registered test to the results writer, then release the records.
+ *
+ * A test that ran reports what its handler recorded. A test that didn't run
+ * is an error when its suite failed to initialise, otherwise skipped
+ * (its suite or the test was inactive).
+ */
+static UT_status_t collectResults( void )
+{
+    CU_pTestRegistry pRegistry = CU_get_registry();
+    UT_status_t status = UT_STATUS_OK;
+
+    if (UT_results_enabled() && pRegistry != NULL)
+    {
+        for (CU_pSuite pSuite = pRegistry->pSuite; pSuite != NULL; pSuite = pSuite->pNext)
+        {
+            UT_results_add_suite(pSuite->pName, suiteGroup(pSuite));
+            for (CU_pTest pTest = pSuite->pTest; pTest != NULL; pTest = pTest->pNext)
+            {
+                UT_test_record_t *pRecord = findRecord(pTest, false);
+
+                if (pRecord != NULL && pRecord->ran)
+                {
+                    UT_results_add_test(pTest->pName, pRecord->status, pRecord->duration,
+                                        pRecord->message, pRecord->location);
+                }
+                else if (suiteInitFailed(pSuite))
+                {
+                    UT_results_add_test(pTest->pName, UT_RESULT_ERROR, 0, "Suite initialisation failed", NULL);
+                }
+                else
+                {
+                    UT_results_add_test(pTest->pName, UT_RESULT_SKIPPED, 0, NULL, NULL);
+                }
+            }
+        }
+        status = UT_results_write();
+    }
+
+    for (int i = 0; i < gRecordCount; i++)
+    {
+        free(gRecords[i].message);
+        free(gRecords[i].location);
+    }
+    free(gRecords);
+    gRecords = NULL;
+    gRecordCount = 0;
+    gRecordCapacity = 0;
+    gInitFailedCount = 0;
+    return status;
+}

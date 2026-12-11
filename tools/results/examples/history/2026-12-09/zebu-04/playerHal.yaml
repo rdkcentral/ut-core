@@ -1,0 +1,59 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-09T05:17:00Z-hal_playerHal-zebu-04
+  started: '2026-12-09T05:17:00Z'
+  duration_s: 25.472
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: gtest
+  target:
+    platform: zebu
+    device: zebu-04
+    software: rdk-e-2.3
+    arch: aarch64
+    kind: device
+    hostname: zebu-04
+  profile:
+  - profiles/zebu/playerHal.yaml
+  commit: 9b07de3
+totals:
+  passed: 7
+  failed: 0
+  skipped: 0
+  errors: 0
+interface_coverage:
+  functions: 47
+  tested: 45
+  untested:
+  - setPlaybackRate
+  - setVideoMute
+suites:
+- name: L1 player
+  level: L1
+  tests:
+  - name: Create and destroy
+    status: passed
+    duration_s: 0.011
+  - name: Open rejects an empty URL
+    status: passed
+    duration_s: 0.003
+  - name: Set volume rejects out-of-range value
+    status: passed
+    duration_s: 0.002
+- name: L2 player
+  level: L2
+  tests:
+  - name: Play, pause and resume
+    status: passed
+    duration_s: 6.678
+  - name: Seek forward and back
+    status: passed
+    duration_s: 8.374
+  - name: Switch audio track
+    status: passed
+    duration_s: 3.604
+  - name: Underflow is reported
+    status: passed
+    duration_s: 5.3

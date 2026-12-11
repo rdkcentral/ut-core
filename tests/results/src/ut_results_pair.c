@@ -1,0 +1,115 @@
+/*
+ * If not stated otherwise in this file or this component's LICENSE file the
+ * following copyright and licenses apply:
+ *
+ * Copyright 2026 RDK Management
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+*/
+
+
+/**
+ * @file ut_results_pair.c
+ * @brief The same tests for both backends, to check -r writes the same file.
+ *
+ * Built as C for CUnit (VARIANT=C) and as C++ for GoogleTest (VARIANT=CPP),
+ * so suite names, test names and assertion lines are identical. Some tests
+ * fail on purpose, and ResultsSetup's suite set-up fails, so its test is an
+ * error. run_results_tests.sh builds and runs both.
+ */
+
+#include <unistd.h>
+#include <ut.h>
+
+#ifdef UT_CUNIT
+#define RESULTS_TEST(suite, name) static void suite##_##name(void)
+
+/* The suite set-up fails, so its tests can't run. */
+static int ResultsSetup_init(void)
+{
+    return -1;
+}
+#else
+class ResultsL1 : public UTCore {};
+class ResultsL2 : public UTCore {};
+class ResultsL3 : public UTCore {};
+class ResultsSetup : public UTCore
+{
+public:
+    /* The suite set-up fails, so its tests can't run. */
+    static void SetUpTestSuite()
+    {
+        UT_ASSERT_TRUE_FATAL(0);
+    }
+};
+UT_ADD_TEST_TO_GROUP(ResultsL1, UT_TESTS_L1)
+UT_ADD_TEST_TO_GROUP(ResultsL2, UT_TESTS_L2)
+UT_ADD_TEST_TO_GROUP(ResultsL3, UT_TESTS_L3)
+UT_ADD_TEST_TO_GROUP(ResultsSetup, UT_TESTS_L1)
+#define RESULTS_TEST(suite, name) UT_ADD_TEST(suite, name)
+#endif
+
+RESULTS_TEST(ResultsL1, Passes)
+{
+    UT_ASSERT_EQUAL(1, 1);
+}
+
+RESULTS_TEST(ResultsL1, FailsTwice)
+{
+    UT_ASSERT_EQUAL(1, 2);
+    UT_ASSERT_TRUE(0);
+}
+
+RESULTS_TEST(ResultsL1, FailsFatal)
+{
+    UT_ASSERT_TRUE_FATAL(0);
+    UT_ASSERT_TRUE(0); /* never reached */
+}
+
+RESULTS_TEST(ResultsL2, TakesTime)
+{
+    usleep(20000);
+    UT_ASSERT_TRUE(1);
+}
+
+RESULTS_TEST(ResultsL3, Disabled)
+{
+    UT_ASSERT_TRUE(1);
+}
+
+RESULTS_TEST(ResultsSetup, NeverRuns)
+{
+    UT_ASSERT_TRUE(1);
+}
+
+int main(int argc, char **argv)
+{
+    UT_init(argc, argv);
+
+#ifdef UT_CUNIT
+    UT_test_suite_t *pSuite;
+
+    pSuite = UT_add_suite_withGroupID("ResultsL1", NULL, NULL, UT_TESTS_L1);
+    UT_add_test(pSuite, "Passes", ResultsL1_Passes);
+    UT_add_test(pSuite, "FailsTwice", ResultsL1_FailsTwice);
+    UT_add_test(pSuite, "FailsFatal", ResultsL1_FailsFatal);
+    pSuite = UT_add_suite_withGroupID("ResultsL2", NULL, NULL, UT_TESTS_L2);
+    UT_add_test(pSuite, "TakesTime", ResultsL2_TakesTime);
+    pSuite = UT_add_suite_withGroupID("ResultsL3", NULL, NULL, UT_TESTS_L3);
+    UT_add_test(pSuite, "Disabled", ResultsL3_Disabled);
+    pSuite = UT_add_suite_withGroupID("ResultsSetup", ResultsSetup_init, NULL, UT_TESTS_L1);
+    UT_add_test(pSuite, "NeverRuns", ResultsSetup_NeverRuns);
+#endif
+
+    return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
+}

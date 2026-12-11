@@ -327,10 +327,17 @@ Help
 -c - Console Mode (Default)
 -a - Automated Mode
 -b - Basic Mode
--f - <filename> - set the output filename for automated mode
--l - List all tests run to a file
+-d - <group id> - Disable Group
+-e - <group id> - Enable Group
+-t - Same as -a (kept for compatibility)
+-r - <file> - also --results <file>; write the common results file (test-results/1 YAML)
+-f - <value> - Accepted and ignored (kept for compatibility)
+-l - Set the log Path
+-p - <profile_filename> - specify the profile to load YAML or JSON, also used by kvp_assert
 -h - Help
 ```
+
+`-r <file>` (or `--results <file>`) adds the common results file to any mode, from either backend: suites, levels, each test's status, duration, failure text and location. The format is [docs/results-schema.md](docs/results-schema.md). Without `-r`, every option behaves as before.
 
 ### Modes of operation
 

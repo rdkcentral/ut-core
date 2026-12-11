@@ -318,7 +318,7 @@ Deprecated aliases (still functional): `UT_ASSERT_EQUAL_KVP_PROFILE_BOOL`, `UT_A
 
 ## 7. CLI Options
 
-The test binary (built as `hal_test` by default) accepts these flags. Options are parsed with `getopt_long` using the option string `cabhf:l:tp:d:e:`:
+The test binary (built as `hal_test` by default) accepts these flags. Options are parsed with `getopt_long` using the option string `cabhf:l:tp:d:e:r:`, plus the long options `--results` and `--gtest_output`:
 
 | Flag | Description |
 |------|-------------|
@@ -326,12 +326,13 @@ The test binary (built as `hal_test` by default) accepts these flags. Options ar
 | `-b` | Basic mode -- run all tests, output to stdout |
 | `-a` | Automated mode -- generate xUnit/JUnit XML report |
 | `-t` | Sets `gOptions.testMode = UT_MODE_AUTOMATED` and `gOptions.listTest = true`; `listTest` is not read anywhere, so the effective behaviour is identical to `-a` (automated XML report). |
+| `-r <file>`, `--results <file>` | Also write the common results file (`test-results/1` YAML, see `docs/results-schema.md`) at the end of the run, from either backend, in any mode. |
 | `-l <path>` | Set log file output path (default: `/tmp/`) |
 | `-p <filename>` | Load a KVP profile (YAML or JSON); also used by the `kvp_assert` macros |
 | `-d <group_id>` | Disable test group (1-9, see `UT_groupID_t`) |
 | `-e <group_id>` | Enable test group |
 | `-h` | Show help and exit |
-| `-f <arg>` | Accepts an argument in the option string but has no handler; effectively reserved/unused. |
+| `-f <arg>` | Accepted and ignored, kept for compatibility. |
 | `--gtest_output=<...>` | Long option (`val=0` in `long_options`) consumed by `getopt_long` but **not forwarded** to GTest — there is no `case 0:` handler. Effectively a no-op that stops `getopt_long` from rejecting the argument when a GTest-style wrapper passes it through. |
 
 Group IDs correspond to `UT_groupID_t` values (1 = L1, 2 = L2, 3 = L3, 4 = L4, 5 = HUMAN_L2, 6 = HUMAN_L3, 7 = HUMAN_L4, 8 = VDEVICE, 9 = UNKNOWN). A group value `>= UT_TESTS_MAX` is rejected as invalid.
@@ -601,6 +602,7 @@ scp bin/* root@target:/home/root/
 export LD_LIBRARY_PATH=/usr/lib:/lib:/home/root:./
 ./hal_test -b                          # Basic mode, all tests
 ./hal_test -a                          # Automated, xUnit/JUnit XML output
+./hal_test -b -r results.yaml          # Also write the common results file
 ./hal_test -b -p platform_profile.yaml # With device profile
 ./hal_test -b -d 4                     # Disable L4 group
 ./hal_test -b -e 1 -e 2               # Enable groups L1 and L2 (additive; combine with -d to deactivate others for an exclusive run)

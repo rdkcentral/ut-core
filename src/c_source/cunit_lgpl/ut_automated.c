@@ -22,6 +22,7 @@
 /*
  *  Implementation of the Automated Test Interface.
  *
+ *  11-Dec-2026   Record each test's result and duration for -r and JUnit times (#273).
  *  11-Oct-2023   Changed Wrapper functions to support common logging & overrides. (Ulrond)
  *
  *  Feb 2002      Initial implementation. (AK)
@@ -261,6 +262,7 @@ static void automated_test_start_message_handler(const CU_pTest pTest, const CU_
 	char *szTempName = NULL;
 	size_t szTempName_len = 0;
 
+  UT_cunit_results_test_start(pTest);
   CU_UNREFERENCED_PARAMETER(pTest);   /* not currently used */
 
   assert(NULL != pTest);
@@ -335,6 +337,7 @@ static void automated_test_complete_message_handler(const CU_pTest pTest,
   CU_pFailureRecord pTempFailure = pFailure;
   const char *pPackageName = UT_automated_package_name_get();
 
+  UT_cunit_results_test_complete(pTest, pFailure);
   CU_UNREFERENCED_PARAMETER(pSuite);  /* pSuite is not used except in assertion */
 
   assert(NULL != pTest);
@@ -363,10 +366,11 @@ static void automated_test_complete_message_handler(const CU_pTest pTest,
           szTemp[0] = '\0';
         }
 
-        fprintf(f_pTestResultFile, "        <testcase classname=\"%s.%s\" name=\"%s\" time=\"0\">\n",
+        fprintf(f_pTestResultFile, "        <testcase classname=\"%s.%s\" name=\"%s\" time=\"%.6f\">\n",
                 pPackageName,
                 pSuite->pName,
-                (NULL != pTest->pName) ? pTest->pName : "");
+                (NULL != pTest->pName) ? pTest->pName : "",
+                UT_cunit_results_test_duration(pTest));
         fprintf(f_pTestResultFile, "            <failure message=\"%s\" type=\"Failure\">\n", szTemp);
       } /* if */
     }
@@ -428,10 +432,11 @@ static void automated_test_complete_message_handler(const CU_pTest pTest,
   }
   else {
     if (bJUnitXmlOutput == CU_TRUE) {
-      fprintf(f_pTestResultFile,  "        <testcase classname=\"%s.%s\" name=\"%s\" time=\"0\"/>\n",
+      fprintf(f_pTestResultFile,  "        <testcase classname=\"%s.%s\" name=\"%s\" time=\"%.6f\"/>\n",
               pPackageName,
               pSuite->pName,
-              (NULL != pTest->pName) ? pTest->pName : "");
+              (NULL != pTest->pName) ? pTest->pName : "",
+              UT_cunit_results_test_duration(pTest));
     } else {
       fprintf(f_pTestResultFile,
               "        <CUNIT_RUN_TEST_RECORD> \n"
@@ -532,6 +537,7 @@ static void automated_all_tests_complete_message_handler(const CU_pFailureRecord
  */
 static void automated_suite_init_failure_message_handler(const CU_pSuite pSuite)
 {
+  UT_cunit_results_suite_init_failed(pSuite);
   assert(NULL != pSuite);
   assert(NULL != pSuite->pName);
   assert(NULL != f_pTestResultFile);

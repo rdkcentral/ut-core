@@ -1,0 +1,58 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-11T02:10:00Z-hal_dsHdmiIn-llama-01
+  started: '2026-12-11T02:10:00Z'
+  duration_s: 7.783
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: cunit
+  target:
+    platform: llama
+    device: llama-01
+    software: rdk-e-2.3
+    arch: armv7at2hf-neon
+    kind: device
+    hostname: llama-01
+  profile:
+  - profiles/llama/dsHdmiIn.yaml
+  commit: c2e81f0
+totals:
+  passed: 7
+  failed: 0
+  skipped: 0
+  errors: 0
+interface_coverage:
+  functions: 38
+  tested: 37
+  untested:
+  - dsHdmiInSetVRRSupport
+suites:
+- name: L1 dsHdmiIn
+  level: L1
+  tests:
+  - name: Initialise and terminate
+    status: passed
+    duration_s: 0.003
+  - name: Get number of inputs
+    status: passed
+    duration_s: 0.002
+  - name: Select port rejects a bad port
+    status: passed
+    duration_s: 0.002
+  - name: Get supported game features
+    status: passed
+    duration_s: 0.004
+- name: L2 dsHdmiIn
+  level: L2
+  tests:
+  - name: Hot plug is reported on each port
+    status: passed
+    duration_s: 3.472
+  - name: Signal status after select
+    status: passed
+    duration_s: 1.904
+  - name: EDID version round trip
+    status: passed
+    duration_s: 0.896

@@ -1,0 +1,148 @@
+#!/bin/bash
+
+# *
+# * If not stated otherwise in this file or this component's LICENSE file the
+# * following copyright and licenses apply:
+# *
+# * Copyright 2026 RDK Management
+# *
+# * Licensed under the Apache License, Version 2.0 (the "License");
+# * you may not use this file except in compliance with the License.
+# * You may obtain a copy of the License at
+# *
+# * http://www.apache.org/licenses/LICENSE-2.0
+# *
+# * Unless required by applicable law or agreed to in writing, software
+# * distributed under the License is distributed on an "AS IS" BASIS,
+# * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# * See the License for the specific language governing permissions and
+# * limitations under the License.
+# *
+
+
+# Builds the CUnit and GoogleTest variants in turn and checks the -r
+# results file each writes (docs/results-schema.md):
+#   - ut-results-test (src/ut_results_pair.c) gives the same file from both
+#     backends, apart from backend, timings and assertion text, with a
+#     failed suite set-up reported as an error;
+#   - the file is created 0644 whatever the umask allows, run.id differs
+#     between runs, and run.profile lists each -p;
+#   - GoogleTest console mode keeps every suite run, not just the last;
+#   - ut-test, ut-core's own suite, writes a valid file with its usual totals;
+#   - old command lines without -r (-a, -t, -l, -p, -d, -e) still work and
+#     write no results file; CUnit's JUnit XML carries real test times.
+# Needs python3 with PyYAML. Usage: tests/results/run_results_tests.sh
+# Build output goes to tests/results/out/*.log.
+
+# pass() always succeeds, so "check && pass || fail" is a safe if-then-else.
+# shellcheck disable=SC2015
+set -u
+MY_DIR="$(cd "$(dirname "$0")" && pwd)"
+UT_CORE_DIR="$(cd "${MY_DIR}/../.." && pwd)"
+OUT="${MY_DIR}/out"
+FAILED=0
+
+rm -rf "${OUT}" && mkdir -p "${OUT}"
+export LD_LIBRARY_PATH="${UT_CORE_DIR}/framework/ut-control/build/linux/lib:${UT_CORE_DIR}/build/linux/cpp_libs/lib:${LD_LIBRARY_PATH:-}"
+
+fail() { echo "FAIL: $*"; FAILED=1; }
+pass() { echo "PASS: $*"; }
+
+expect_totals() {   # file passed failed skipped errors
+    python3 - "$@" <<'PY' || return 1
+import sys, yaml
+totals = yaml.safe_load(open(sys.argv[1]))["totals"]
+want = dict(zip(("passed", "failed", "skipped", "errors"), map(int, sys.argv[2:6])))
+if totals != want:
+    sys.exit(f"{sys.argv[1]}: totals {totals}, expected {want}")
+PY
+}
+
+build_variant() {
+    local variant=$1 log="${OUT}/build-$1.log"
+    ( make -C "${UT_CORE_DIR}" clean TARGET=linux
+      make -C "${UT_CORE_DIR}/tests" clean TARGET=linux
+      make -C "${MY_DIR}" clean
+      make -C "${UT_CORE_DIR}/tests" framework VARIANT="${variant}"
+      make -C "${MY_DIR}" build VARIANT="${variant}" ) > "${log}" 2>&1
+}
+
+for variant in C CPP; do
+    lower=$(echo "${variant}" | tr '[:upper:]' '[:lower:]')
+    if ! build_variant "${variant}"; then
+        fail "${variant} build failed, see ${OUT}/build-${variant}.log"
+        continue
+    fi
+    pair="${MY_DIR}/build/bin/ut-results-test"
+    suite_dir="${UT_CORE_DIR}/tests/build/bin"
+    run_log="${OUT}/run-${variant}.log"
+
+    # The paired tests: group 3 disabled, so ResultsL3 is skipped. Run with
+    # umask 000 so the file mode shows what the writer asked for.
+    ( umask 000; "${pair}" -b -d 3 -l "${OUT}" -p "${UT_CORE_DIR}/tests/src/assets/test_kvp.yaml" \
+        -p "${UT_CORE_DIR}/tests/src/assets/config-test.yaml" \
+        -r "${OUT}/pair-${lower}.yaml" ) >> "${run_log}" 2>&1
+    [ -f "${OUT}/pair-${lower}.yaml" ] && pass "${variant}: -r wrote pair-${lower}.yaml" \
+        || fail "${variant}: -r wrote no file"
+    mode=$(stat -c %a "${OUT}/pair-${lower}.yaml" 2>/dev/null)
+    [ "${mode}" = 644 ] && pass "${variant}: results file created 0644" \
+        || fail "${variant}: results file mode ${mode}, expected 644"
+    "${pair}" -b -d 3 --results "${OUT}/pair-long-${lower}.yaml" >> "${run_log}" 2>&1
+    [ -f "${OUT}/pair-long-${lower}.yaml" ] && pass "${variant}: --results works" \
+        || fail "${variant}: --results wrote no file"
+
+    # ut-core's own suite, with -r added to its usual command line.
+    ( cd "${suite_dir}" && LD_LIBRARY_PATH="${suite_dir}:${LD_LIBRARY_PATH}" ./ut-test -b -l "${OUT}" -p ./assets/test_kvp.yaml -p assets/config-test.yaml \
+        -p assets/5d.yaml -r "${OUT}/ut-test-${lower}.yaml" ) >> "${run_log}" 2>&1
+    if [ "${variant}" = C ]; then
+        expect_totals "${OUT}/ut-test-${lower}.yaml" 27 0 0 0 && pass "C: ut-test totals 27 passed" \
+            || fail "C: ut-test totals"
+    else
+        expect_totals "${OUT}/ut-test-${lower}.yaml" 41 3 2 0 && pass "CPP: ut-test totals 41/3/2" \
+            || fail "CPP: ut-test totals"
+    fi
+
+    # Old command lines, no -r: they run as before and write no results file.
+    legacy="${OUT}/legacy-${lower}"
+    mkdir -p "${legacy}"
+    "${pair}" -a -l "${legacy}" -p "${UT_CORE_DIR}/tests/src/assets/test_kvp.yaml" -d 3 >> "${run_log}" 2>&1
+    "${pair}" -t -l "${legacy}" -e 1 >> "${run_log}" 2>&1
+    if compgen -G "${legacy}/*.yaml" > /dev/null || compgen -G "${legacy}/*.yml" > /dev/null; then
+        fail "${variant}: a run without -r wrote a results file"
+    elif ! compgen -G "${legacy}/*.xml" > /dev/null; then
+        fail "${variant}: -a wrote no JUnit XML"
+    else
+        pass "${variant}: -a, -t, -l, -p, -d, -e without -r unchanged (JUnit XML, no results file)"
+    fi
+    if [ "${variant}" = C ]; then
+        if grep -h 'name="TakesTime"' "${legacy}"/*.xml | grep -q 'time="0\.0[1-9]'; then
+            pass "C: JUnit XML records real test times"
+        else
+            fail "C: JUnit XML time for TakesTime is not real"
+        fi
+    fi
+
+    # -d keeps its meaning: groups 1 and 3 disabled leaves only ResultsL2 running.
+    "${pair}" -b -d 1 -d 3 -r "${OUT}/disabled-${lower}.yaml" >> "${run_log}" 2>&1
+    expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 5 0 \
+        && pass "${variant}: -d 1 -d 3 runs only group 2" || fail "${variant}: -d 1 -d 3"
+
+    # Console mode: run suite 1 (ResultsL1), then suite 2 (ResultsL2), then
+    # quit. Both suites' outcomes must be in the file, not just the last.
+    if [ "${variant}" = CPP ]; then
+        printf 'S\n1\nR\nM\nS\n2\nR\nM\nQ\n' | timeout 60 "${pair}" -c \
+            -r "${OUT}/console-${lower}.yaml" >> "${run_log}" 2>&1
+        expect_totals "${OUT}/console-${lower}.yaml" 2 2 2 0 \
+            && pass "CPP: console mode keeps suite A and suite B results" \
+            || fail "CPP: console mode results"
+    fi
+done
+
+if [ -f "${OUT}/pair-c.yaml" ] && [ -f "${OUT}/pair-cpp.yaml" ]; then
+    python3 "${MY_DIR}/check_results.py" "${OUT}/pair-c.yaml" "${OUT}/pair-cpp.yaml" \
+        "${OUT}/pair-long-c.yaml" "${OUT}/pair-long-cpp.yaml" \
+        "${OUT}/ut-test-c.yaml" "${OUT}/ut-test-cpp.yaml" || FAILED=1
+fi
+
+[ "${FAILED}" = 0 ] && echo "ALL PASSED" || echo "SOME CHECKS FAILED"
+exit "${FAILED}"
