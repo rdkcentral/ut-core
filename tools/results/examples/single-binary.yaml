@@ -1,0 +1,52 @@
+# /*
+#  * If not stated otherwise in this file or this component's LICENSE file the
+#  * following copyright and licenses apply:
+#  *
+#  * Copyright 2026 RDK Management
+#  *
+#  * Licensed under the Apache License, Version 2.0 (the "License");
+#  * you may not use this file except in compliance with the License.
+#  * You may obtain a copy of the License at
+#  *
+#  * http://www.apache.org/licenses/LICENSE-2.0
+#  *
+#  * Unless required by applicable law or agreed to in writing, software
+#  * distributed under the License is distributed on an "AS IS" BASIS,
+#  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  * See the License for the specific language governing permissions and
+#  * limitations under the License.
+#  */
+
+# test-results/1 example: the results of one test binary, as written by
+# ut-core's -r switch. See docs/results-schema.md.
+schema: test-results/1
+run:
+  id: "2026-12-11T10:15:00Z-hal_audio"
+  started: "2026-12-11T10:15:00Z"
+  duration_s: 42.7
+  producer: {name: ut-core, version: "4.2.0", backend: cunit}
+  target: {platform: "llama", device: "Cisco@TestRack1/Slot1", software: "rdk-e-2.3"}
+  profile: "platform_profile.yaml"
+totals: {passed: 2, failed: 1, skipped: 1, errors: 0}
+interface_coverage: {functions: 64, tested: 61, untested: ["dsAudioGetMS12Caps", "dsAudioSetMS12Profile", "dsGetAudioDelay"]}
+suites:
+  - name: "L1 dsAudio"
+    level: L1
+    tests:
+      - name: "Get audio port returns valid handle"
+        status: passed
+        duration_s: 0.012
+      - name: "Set volume rejects out-of-range value"
+        status: failed
+        duration_s: 0.004
+        message: "UT_ASSERT_EQUAL(ret, dsERR_INVALID_PARAM) failed: got 0"
+        location: "test_l1_dsAudio.c:412"
+  - name: "L2 dsAudio"
+    level: L2
+    tests:
+      - name: "Mute and unmute every port"
+        status: passed
+        duration_s: 1.25
+      - name: "MS12 profiles"
+        status: skipped
+        duration_s: 0

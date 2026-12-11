@@ -1,0 +1,48 @@
+# /*
+#  * If not stated otherwise in this file or this component's LICENSE file the
+#  * following copyright and licenses apply:
+#  *
+#  * Copyright 2026 RDK Management
+#  *
+#  * Licensed under the Apache License, Version 2.0 (the "License");
+#  * you may not use this file except in compliance with the License.
+#  * You may obtain a copy of the License at
+#  *
+#  * http://www.apache.org/licenses/LICENSE-2.0
+#  *
+#  * Unless required by applicable law or agreed to in writing, software
+#  * distributed under the License is distributed on an "AS IS" BASIS,
+#  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  * See the License for the specific language governing permissions and
+#  * limitations under the License.
+#  */
+
+# test-results/1 example: a developer's test record for a brick, with the
+# Brick Model additions (kind, source, packages, coverage, measurements).
+# See docs/results-schema.md.
+schema: test-results/1
+kind: test-record
+source: {tree_hash: "9f2c4e1d", commit: "a1b2c3d4", commit_time: "2026-12-11T09:58:00Z", clean: true}
+packages:
+  - {name: hdmi-cec, version: "1.4.0-r0", arch: armv7at2hf-neon, sha256: "5e8b0c2f"}
+run:
+  id: "2026-12-11T10:15:00Z-hdmi-cec"
+  started: "2026-12-11T10:15:00Z"
+  duration_s: 3.5
+  producer: {name: python_raft, version: "1.9.0"}
+  target: {platform: "llama", arch: "armv7at2hf-neon", lead_platform: true, kind: device, device: "Cisco@TestRack1/Slot1"}
+  commit: "a1b2c3d4"
+totals: {passed: 2, failed: 0, skipped: 0, errors: 0}
+suites:
+  - name: hdmi-cec-tests
+    version: "1.4.0-r0"
+    level: L2
+    framework: {name: ut-core, version: "5.1.0"}
+    tests:
+      - {name: "Open and close", status: passed, duration_s: 0.2}
+      - {name: "Decode 4K stream", status: passed, duration_s: 3.1}
+coverage:
+  files:
+    - {path: src/cec.c, lines: [412, 450], functions: [18, 20], branches: [130, 160]}
+measurements:
+  - {test: "Decode 4K stream", name: rss_peak, value: 81.2, unit: MiB, limit: 96, pass: true}
