@@ -25,7 +25,7 @@ run:
   started: "2026-12-11T10:15:00Z"
   duration_s: 42.7
   producer: {name: ut-core, version: "4.2.0", backend: cunit}
-  target: {platform: "llama", device: "Cisco@TestRack1/Slot1", software: "rdk-e-2.3"}
+  target: {platform: "llama", device: "target-01", software: "rdk-e-2.3"}
   profile: "platform_profile.yaml"
 totals: {passed: 2, failed: 1, skipped: 1, errors: 0}
 interface_coverage: {functions: 64, tested: 61, untested: ["dsAudioGetMS12Caps", "dsAudioSetMS12Profile", "dsGetAudioDelay"]}

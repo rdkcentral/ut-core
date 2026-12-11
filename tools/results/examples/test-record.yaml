@@ -29,8 +29,8 @@ run:
   id: "2026-12-11T10:15:00Z-hdmi-cec"
   started: "2026-12-11T10:15:00Z"
   duration_s: 3.5
-  producer: {name: python_raft, version: "1.9.0"}
-  target: {platform: "llama", arch: "armv7at2hf-neon", lead_platform: true, kind: device, device: "Cisco@TestRack1/Slot1"}
+  producer: {name: ut-results, version: "1.0.0"}
+  target: {platform: "llama", arch: "armv7at2hf-neon", lead_platform: true, kind: device, device: "target-01"}
   commit: "a1b2c3d4"
 totals: {passed: 2, failed: 0, skipped: 0, errors: 0}
 suites:
