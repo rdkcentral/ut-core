@@ -20,6 +20,7 @@
 
 import datetime
 import json
+import re
 import xml.etree.ElementTree as ET
 
 import yaml
@@ -255,7 +256,17 @@ def to_junit(document):
     for key, value in totals.items():
         root.set(key, _num(value))
     ET.indent(root)
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
+    text = ET.tostring(root, encoding="unicode")
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + _XML_FORBIDDEN.sub(_visible, text) + "\n"
+
+
+# Characters XML 1.0 does not allow even escaped (ANSI colour codes in a
+# test's output, for example). They are written as visible \xNN text.
+_XML_FORBIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def _visible(match):
+    return f"\\x{ord(match.group()):02x}"
 
 
 def _num(value):
