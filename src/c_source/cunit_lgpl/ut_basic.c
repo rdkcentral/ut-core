@@ -21,6 +21,7 @@
 /*
  *  Implementation for basic test runner interface.
  *
+ *  11-Dec-2026   Record each test's result and duration for -r and JUnit times (#273).
  *  11-Oct-2023   Changed Wrapper functions to support common logging & overrides. (Ulrond)
  * 
  *  11-Aug-2004   Initial implementation of basic test runner interface.  (JDS)
@@ -53,6 +54,7 @@
 #include "CUnit_intl.h"
 
 #include <ut_log.h>
+#include "ut_cunit_internal.h"
 
 /*=================================================================
  *  Global/Static Definitions
@@ -239,6 +241,7 @@ static CU_ErrorCode basic_run_single_test(CU_pSuite pSuite, CU_pTest pTest)
  */
 static void basic_test_start_message_handler(const CU_pTest pTest, const CU_pSuite pSuite)
 {
+  UT_cunit_results_test_start(pTest);
   assert(NULL != pSuite);
   assert(NULL != pTest);
 
@@ -266,6 +269,7 @@ static void basic_test_complete_message_handler(const CU_pTest pTest,
   CU_pFailureRecord pFailure = pFailureList;
   int i;
 
+  UT_cunit_results_test_complete(pTest, pFailureList);
   assert(NULL != pSuite);
   assert(NULL != pTest);
 
@@ -320,6 +324,7 @@ static void basic_all_tests_complete_message_handler(const CU_pFailureRecord pFa
  */
 static void basic_suite_init_failure_message_handler(const CU_pSuite pSuite)
 {
+  UT_cunit_results_suite_init_failed(pSuite);
   assert(NULL != pSuite);
   assert(NULL != pSuite->pName);
 

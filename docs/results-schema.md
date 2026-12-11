@@ -74,6 +74,21 @@ Required fields are marked **R**. Every other field is optional.
 
 A test is `skipped` when it was registered but not run: its suite was disabled (`-d`), or the test called `UT_IGNORE_TEST()`. It is `error` when it could not run: its suite's initialisation failed.
 
+## Writing results from ut-core
+
+A ut-core test binary writes the file when run with `-r <file>` or `--results <file>`, in any mode, from the CUnit and the GoogleTest build alike. The same tests built for each backend give files that differ only in `run.producer.backend`, durations and the failure text each framework writes. `tests/results/run_results_tests.sh` checks this.
+
+| Field | Filled from |
+|---|---|
+| `run.id` | Start time and the binary's name |
+| `run.producer` | `ut-core`, the `git describe` version it was built from, and `cunit` or `gtest` |
+| `run.target` | `arch` and `hostname` from `uname` on the box that ran the tests |
+| `run.profile` | Every `-p` file, comma-separated |
+| `suites[].level` | The suite's `UT_groupID_t` |
+| `suites[].tests[].duration_s` | Measured per test, on both backends |
+
+In console mode the file holds each test's last run, written when the console exits. `-a` still writes JUnit XML under the same file names, and the CUnit XML now carries each test's measured time.
+
 ## Examples
 
 - [single-binary.yaml](../tools/results/examples/single-binary.yaml): one test binary.

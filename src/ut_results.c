@@ -1,0 +1,366 @@
+/*
+ * If not stated otherwise in this file or this component's LICENSE file the
+ * following copyright and licenses apply:
+ *
+ * Copyright 2026 RDK Management
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+*/
+
+
+/**
+ * @file ut_results.c
+ * @brief Writes the common test results file (test-results/1 YAML) for -r.
+ *
+ * Backend neutral: the CUnit and GoogleTest backends report each suite and
+ * test through UT_results_add_suite() and UT_results_add_test(), then call
+ * UT_results_write(). Compiled as C (CUnit build) and as C++ (GTest build).
+ * The schema is in tools/results and docs/results-schema.md.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
+#include <time.h>
+#include <sys/utsname.h>
+
+#include <ut.h>
+#include <ut_log.h>
+#include <ut_internal.h>
+
+#ifndef UT_VERSION
+#define UT_VERSION "Not Defined"
+#endif
+
+#define UT_RESULTS_PROFILE_SIZE (1024)
+
+typedef struct
+{
+    char *name;
+    UT_result_status_t status;
+    double duration_s;
+    char *message;
+    char *location;
+} UT_result_test_t;
+
+typedef struct
+{
+    char *name;
+    UT_groupID_t level;
+    UT_result_test_t *tests;
+    int count;
+    int capacity;
+} UT_result_suite_t;
+
+static char *gResultsPath = NULL;
+static char gProfiles[UT_RESULTS_PROFILE_SIZE] = "";
+static char gProgram[64] = "ut-core";
+static char gBackend[16] = "";
+static char gStarted[32] = "";
+static double gStartedMono = 0.0;
+static UT_result_suite_t *gSuites = NULL;
+static int gSuiteCount = 0;
+static int gSuiteCapacity = 0;
+
+static const char *gLevelNames[] = {
+    "UNKNOWN", /* 0 is not a valid group */
+    "L1", "L2", "L3", "L4", "HUMAN_L2", "HUMAN_L3", "HUMAN_L4", "VDEVICE", "UNKNOWN"
+};
+
+static const char *gStatusNames[] = { "passed", "failed", "skipped", "error" };
+
+static char *copyString(const char *szText)
+{
+    char *pCopy;
+    size_t length;
+
+    if (szText == NULL)
+    {
+        return NULL;
+    }
+    length = strlen(szText) + 1;
+    pCopy = (char *)malloc(length);
+    if (pCopy != NULL)
+    {
+        memcpy(pCopy, szText, length);
+    }
+    return pCopy;
+}
+
+static void releaseResults(void)
+{
+    for (int i = 0; i < gSuiteCount; i++)
+    {
+        for (int j = 0; j < gSuites[i].count; j++)
+        {
+            free(gSuites[i].tests[j].name);
+            free(gSuites[i].tests[j].message);
+            free(gSuites[i].tests[j].location);
+        }
+        free(gSuites[i].tests);
+        free(gSuites[i].name);
+    }
+    free(gSuites);
+    gSuites = NULL;
+    gSuiteCount = 0;
+    gSuiteCapacity = 0;
+}
+
+void UT_results_set_filename(const char *szPath)
+{
+    free(gResultsPath);
+    gResultsPath = copyString(szPath);
+}
+
+bool UT_results_enabled(void)
+{
+    return gResultsPath != NULL;
+}
+
+void UT_results_add_profile(const char *szPath)
+{
+    size_t used = strlen(gProfiles);
+
+    if (szPath == NULL)
+    {
+        return;
+    }
+    snprintf(gProfiles + used, sizeof(gProfiles) - used, "%s%s", used ? ", " : "", szPath);
+}
+
+void UT_results_set_program(const char *szArgv0)
+{
+    const char *pSlash;
+
+    if (szArgv0 == NULL)
+    {
+        return;
+    }
+    pSlash = strrchr(szArgv0, '/');
+    snprintf(gProgram, sizeof(gProgram), "%s", pSlash ? pSlash + 1 : szArgv0);
+}
+
+double UT_results_now(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+}
+
+void UT_results_begin(const char *szBackend)
+{
+    time_t now = time(NULL);
+    struct tm utc;
+
+    releaseResults();
+    snprintf(gBackend, sizeof(gBackend), "%s", szBackend ? szBackend : "");
+    gmtime_r(&now, &utc);
+    strftime(gStarted, sizeof(gStarted), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    gStartedMono = UT_results_now();
+}
+
+void UT_results_add_suite(const char *szName, UT_groupID_t level)
+{
+    UT_result_suite_t *pSuite;
+
+    if (gSuiteCount == gSuiteCapacity)
+    {
+        int capacity = gSuiteCapacity ? gSuiteCapacity * 2 : 16;
+        UT_result_suite_t *pGrown = (UT_result_suite_t *)realloc(gSuites, capacity * sizeof(UT_result_suite_t));
+        if (pGrown == NULL)
+        {
+            UT_LOG_ERROR("Results: out of memory");
+            return;
+        }
+        gSuites = pGrown;
+        gSuiteCapacity = capacity;
+    }
+    pSuite = &gSuites[gSuiteCount++];
+    memset(pSuite, 0, sizeof(*pSuite));
+    pSuite->name = copyString(szName ? szName : "");
+    pSuite->level = level;
+}
+
+void UT_results_add_test(const char *szName, UT_result_status_t status, double duration_s,
+                         const char *szMessage, const char *szLocation)
+{
+    UT_result_suite_t *pSuite;
+    UT_result_test_t *pTest;
+
+    if (gSuiteCount == 0)
+    {
+        UT_results_add_suite("", UT_TESTS_UNKNOWN);
+    }
+    pSuite = &gSuites[gSuiteCount - 1];
+    if (pSuite->count == pSuite->capacity)
+    {
+        int capacity = pSuite->capacity ? pSuite->capacity * 2 : 16;
+        UT_result_test_t *pGrown = (UT_result_test_t *)realloc(pSuite->tests, capacity * sizeof(UT_result_test_t));
+        if (pGrown == NULL)
+        {
+            UT_LOG_ERROR("Results: out of memory");
+            return;
+        }
+        pSuite->tests = pGrown;
+        pSuite->capacity = capacity;
+    }
+    pTest = &pSuite->tests[pSuite->count++];
+    pTest->name = copyString(szName ? szName : "");
+    pTest->status = status;
+    pTest->duration_s = duration_s < 0 ? 0 : duration_s;
+    pTest->message = (szMessage && *szMessage) ? copyString(szMessage) : NULL;
+    pTest->location = (szLocation && *szLocation) ? copyString(szLocation) : NULL;
+}
+
+/* Write a YAML double-quoted scalar, escaping anything YAML or a reader could misread. */
+static void writeString(FILE *pFile, const char *szText)
+{
+    const unsigned char *p = (const unsigned char *)(szText ? szText : "");
+
+    fputc('"', pFile);
+    for (; *p; p++)
+    {
+        switch (*p)
+        {
+            case '"':  fputs("\\\"", pFile); break;
+            case '\\': fputs("\\\\", pFile); break;
+            case '\n': fputs("\\n", pFile); break;
+            case '\r': fputs("\\r", pFile); break;
+            case '\t': fputs("\\t", pFile); break;
+            default:
+                if (*p < 0x20 || *p == 0x7f)
+                {
+                    fprintf(pFile, "\\x%02x", *p);
+                }
+                else
+                {
+                    fputc(*p, pFile);
+                }
+                break;
+        }
+    }
+    fputc('"', pFile);
+}
+
+static const char *levelName(UT_groupID_t level)
+{
+    if ((int)level < 0 || level >= UT_TESTS_MAX)
+    {
+        return "UNKNOWN";
+    }
+    return gLevelNames[level];
+}
+
+UT_status_t UT_results_write(void)
+{
+    FILE *pFile;
+    struct utsname host;
+    int totals[4] = { 0, 0, 0, 0 };
+    double duration = UT_results_now() - gStartedMono;
+
+    if (gResultsPath == NULL)
+    {
+        releaseResults();
+        return UT_STATUS_OK;
+    }
+
+    pFile = fopen(gResultsPath, "w");
+    if (pFile == NULL)
+    {
+        UT_LOG_ERROR("Results: can't write [%s]", gResultsPath);
+        releaseResults();
+        return UT_STATUS_FAILURE;
+    }
+
+    for (int i = 0; i < gSuiteCount; i++)
+    {
+        for (int j = 0; j < gSuites[i].count; j++)
+        {
+            totals[gSuites[i].tests[j].status]++;
+        }
+    }
+
+    fprintf(pFile, "schema: test-results/1\n");
+    fprintf(pFile, "run:\n  id: ");
+    {
+        char id[128];
+        snprintf(id, sizeof(id), "%s-%s", gStarted, gProgram);
+        writeString(pFile, id);
+    }
+    fprintf(pFile, "\n  started: ");
+    writeString(pFile, gStarted);
+    fprintf(pFile, "\n  duration_s: %.6f\n", duration < 0 ? 0.0 : duration);
+    fprintf(pFile, "  producer:\n    name: \"ut-core\"\n    version: ");
+    writeString(pFile, UT_VERSION);
+    fprintf(pFile, "\n    backend: ");
+    writeString(pFile, gBackend);
+    fprintf(pFile, "\n");
+    if (uname(&host) == 0)
+    {
+        fprintf(pFile, "  target:\n    arch: ");
+        writeString(pFile, host.machine);
+        fprintf(pFile, "\n    hostname: ");
+        writeString(pFile, host.nodename);
+        fprintf(pFile, "\n");
+    }
+    if (gProfiles[0] != '\0')
+    {
+        fprintf(pFile, "  profile: ");
+        writeString(pFile, gProfiles);
+        fprintf(pFile, "\n");
+    }
+    fprintf(pFile, "totals:\n  passed: %d\n  failed: %d\n  skipped: %d\n  errors: %d\n",
+            totals[UT_RESULT_PASSED], totals[UT_RESULT_FAILED], totals[UT_RESULT_SKIPPED], totals[UT_RESULT_ERROR]);
+    fprintf(pFile, "suites:%s\n", gSuiteCount ? "" : " []");
+    for (int i = 0; i < gSuiteCount; i++)
+    {
+        UT_result_suite_t *pSuite = &gSuites[i];
+
+        fprintf(pFile, "  - name: ");
+        writeString(pFile, pSuite->name);
+        fprintf(pFile, "\n    level: %s\n    tests:%s\n", levelName(pSuite->level), pSuite->count ? "" : " []");
+        for (int j = 0; j < pSuite->count; j++)
+        {
+            UT_result_test_t *pTest = &pSuite->tests[j];
+
+            fprintf(pFile, "      - name: ");
+            writeString(pFile, pTest->name);
+            fprintf(pFile, "\n        status: %s\n        duration_s: %.6f\n",
+                    gStatusNames[pTest->status], pTest->duration_s);
+            if (pTest->message)
+            {
+                fprintf(pFile, "        message: ");
+                writeString(pFile, pTest->message);
+                fprintf(pFile, "\n");
+            }
+            if (pTest->location)
+            {
+                fprintf(pFile, "        location: ");
+                writeString(pFile, pTest->location);
+                fprintf(pFile, "\n");
+            }
+        }
+    }
+
+    if (fclose(pFile) != 0)
+    {
+        UT_LOG_ERROR("Results: can't write [%s]", gResultsPath);
+        releaseResults();
+        return UT_STATUS_FAILURE;
+    }
+    UT_LOG(UT_LOG_ASCII_GREEN "Results" UT_LOG_ASCII_NC ":[" UT_LOG_ASCII_YELLOW "%s" UT_LOG_ASCII_NC "]", gResultsPath);
+    releaseResults();
+    return UT_STATUS_OK;
+}
