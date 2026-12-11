@@ -93,6 +93,8 @@ In console mode the file holds each test's last run, written when the console ex
 
 - [single-binary.yaml](../tools/results/examples/single-binary.yaml): one test binary.
 - [test-record.yaml](../tools/results/examples/test-record.yaml): a test record with the Brick Model blocks.
+- [history/](../tools/results/examples/history): five nights of runs of five HAL test binaries on two devices and a vDevice, with failures, a flaky test, a suite whose setup failed, and skipped tests. Written by [make_history.py](../tools/results/examples/make_history.py).
+- [overview.html](../tools/results/examples/overview.html): the page `ut-results html history` writes from it. Download it and open it in a browser; GitHub shows only its source.
 
 ## Merging
 

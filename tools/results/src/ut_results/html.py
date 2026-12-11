@@ -106,7 +106,12 @@ def _when(document):
 
 def _target(document):
     target = document.get("run", {}).get("target", {}) or {}
-    parts = [target.get(k) for k in ("platform", "device", "software", "arch", "hostname")]
+    name = target.get("device") or target.get("hostname") or target.get("platform")
+    if name and target.get("platform") and target["platform"] != name:
+        name = f"{name} ({target['platform']})"
+    parts = [name, target.get("software"), target.get("arch")]
+    if target.get("hostname") and target["hostname"] not in (target.get("device"), name):
+        parts.append(target["hostname"])
     return " · ".join(str(p) for p in parts if p) or "—"
 
 
@@ -160,7 +165,7 @@ def render(found, problems=(), root=".", title="Test results overview", generate
     broken = " and ".join(f"{grand[k]} {label}" for k, label in (("failed", "failed"), ("errors", "errored")) if grand[k])
     headline = (f"All {len(runs)} run(s) passed" if not bad_runs
                 else f"{broken or 'Errors in'} test(s) in {bad_runs} of {len(runs)} run(s)")
-    root = str(pathlib.Path(root).resolve())
+    root = str(pathlib.Path.cwd()) if str(root) in ("", ".") else str(root)
 
     out = [_HEAD.replace("@TITLE@", _e(title)),
            f'<header><h1>{_e(title)}</h1><p class="muted">Generated {_e(generated)} from '
