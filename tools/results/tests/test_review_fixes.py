@@ -107,3 +107,37 @@ def test_junit_export_of_a_message_with_an_ansi_escape_parses():
     failure = ET.fromstring(xml.split("\n", 1)[1]).find(".//failure")
     assert failure.text == "\\x1b[31mred\\x1b[0m failure"
     assert failure.get("message") == "\\x1b[31mred\\x1b[0m failure"
+
+
+def test_flaky_json_says_which_tests_are_quarantined(capsys, tmp_path):
+    for index, status in enumerate(["passed", "failed"]):
+        document = minimal(S=[("t", status)])
+        document["run"]["id"] = f"run-{index}"
+        (tmp_path / f"r{index}.json").write_text(json.dumps(document))
+    quarantine = tmp_path / "q.yaml"
+    quarantine.write_text("quarantine:\n  - {test: S/t, approved_by: Gerald}\n")
+    code = main(["flaky", str(tmp_path), "--json", "--quarantine", str(quarantine)])
+    found = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert found[0]["quarantined"] is True and found[0]["approved_by"] == "Gerald"
+
+
+def test_a_test_twice_in_one_merged_file_is_one_observation():
+    document = merge([minimal(S=[("t", "passed")]), minimal(S=[("t", "failed")])])
+    assert flaky([document]) == []
+
+
+@pytest.mark.parametrize("command", ["show", "validate"])
+def test_a_results_file_that_is_not_utf8_is_a_plain_error(capsys, tmp_path, command):
+    path = tmp_path / "r.yaml"
+    path.write_bytes(b"schema: test-results/1\nrun: {id: \xff\xfe}\n")
+    code = main([command, str(path)])
+    out = capsys.readouterr()
+    assert code in (1, 2) and "not UTF-8" in out.out + out.err
+
+
+def test_a_quarantine_file_that_is_not_utf8_is_a_plain_error(tmp_path):
+    path = tmp_path / "q.yaml"
+    path.write_bytes(b"quarantine:\n  - {test: \xff\xfe}\n")
+    with pytest.raises(ResultsError, match="not UTF-8"):
+        load_quarantine(path)
