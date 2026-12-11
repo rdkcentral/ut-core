@@ -132,11 +132,11 @@ quarantine:
 
 ## From xts
 
-`xts/ut.xts` puts the same commands under `xts ut results`. From the ut-core folder, install the tool and register the file once:
+`ut.xts`, in the root of ut-core, puts the same commands under `xts ut results`. From the ut-core folder, install the tool and register the file once:
 
 ```sh
 pip install ./tools/results
-xts alias add ut ./xts/ut.xts
+xts alias add ut ./ut.xts
 ```
 
 Then, for example, `xts ut results markdown` or `xts ut results html` writes an overview of every results file under the current folder, and `xts ut results html out/nightly -o nightly.html` one of a given folder. The page has no scripts and loads nothing from the network, so it can be attached to a CI run or sent as a file.

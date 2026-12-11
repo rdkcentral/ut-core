@@ -20,7 +20,7 @@
 # xts commands for ut-core, used as "xts ut ...". From the ut-core
 # folder, install the tool the commands call and register this file once:
 #   pip install ./tools/results
-#   xts alias add ut ./xts/ut.xts
+#   xts alias add ut ./ut.xts
 brief: "ut-core test results: overview page (html or markdown), summary, validate, merge, diff, export, flaky"
 
 results:
