@@ -30,7 +30,9 @@
 #   - GoogleTest console mode keeps every suite run, not just the last;
 #   - ut-test, ut-core's own suite, writes a valid file with its usual totals;
 #   - old command lines without -r (-a, -t, -l, -p, -d, -e) still work and
-#     write no results file; CUnit's JUnit XML carries real test times.
+#     write the results file by default beside the log, or in $XTS_RUN_DIR;
+#     --no-results writes none; a folder that can't be written only warns;
+#     CUnit's JUnit XML carries real test times.
 # Needs python3 with PyYAML. Usage: tests/results/run_results_tests.sh
 # Build output goes to tests/results/out/*.log.
 
@@ -102,17 +104,39 @@ for variant in C CPP; do
             || fail "CPP: ut-test totals"
     fi
 
-    # Old command lines, no -r: they run as before and write no results file.
+    # Old command lines, no -r: they run as before, plus the results file
+    # by default, beside the log.
     legacy="${OUT}/legacy-${lower}"
     mkdir -p "${legacy}"
     "${pair}" -a -l "${legacy}" -p "${UT_CORE_DIR}/tests/src/assets/test_kvp.yaml" -d 3 >> "${run_log}" 2>&1
     "${pair}" -t -l "${legacy}" -e 1 >> "${run_log}" 2>&1
-    if compgen -G "${legacy}/*.yaml" > /dev/null || compgen -G "${legacy}/*.yml" > /dev/null; then
-        fail "${variant}: a run without -r wrote a results file"
-    elif ! compgen -G "${legacy}/*.xml" > /dev/null; then
+    if ! compgen -G "${legacy}/*.xml" > /dev/null; then
         fail "${variant}: -a wrote no JUnit XML"
+    elif [ ! -f "${legacy}/ut-results-test-results.yaml" ]; then
+        fail "${variant}: a run without -r wrote no default results file beside the log"
     else
-        pass "${variant}: -a, -t, -l, -p, -d, -e without -r unchanged (JUnit XML, no results file)"
+        pass "${variant}: -a, -t, -l, -p, -d, -e without -r unchanged, plus the default results file"
+    fi
+
+    # Under xts the default goes to $XTS_RUN_DIR; --no-results writes none.
+    rundir="${OUT}/xts-run-${lower}"
+    norun="${OUT}/no-results-${lower}"
+    mkdir -p "${rundir}" "${norun}"
+    XTS_RUN_DIR="${rundir}" "${pair}" -b -d 3 -l "${norun}" >> "${run_log}" 2>&1
+    [ -f "${rundir}/ut-results-test-results.yaml" ] && ! compgen -G "${norun}/*.yaml" > /dev/null \
+        && pass "${variant}: default results file goes to \$XTS_RUN_DIR" \
+        || fail "${variant}: default results file not in \$XTS_RUN_DIR"
+    "${pair}" -b -d 3 -l "${norun}" --no-results >> "${run_log}" 2>&1
+    compgen -G "${norun}/*.yaml" > /dev/null && fail "${variant}: --no-results wrote a results file" \
+        || pass "${variant}: --no-results writes no results file"
+
+    # A default folder that can't be written warns and leaves the outcome alone.
+    "${pair}" -b -d 3 -l "${norun}" --no-results > /dev/null 2>&1; expected=$?
+    out=$(XTS_RUN_DIR=/proc "${pair}" -b -d 3 -l "${norun}" 2>&1); got=$?
+    if [ "${got}" = "${expected}" ] && grep -q "Results: can't write to \[/proc\]" <<< "${out}"; then
+        pass "${variant}: unwritable default folder warns, exit code unchanged (${got})"
+    else
+        fail "${variant}: unwritable default folder: exit ${got}, expected ${expected}, or no warning"
     fi
     if [ "${variant}" = C ]; then
         if grep -h 'name="TakesTime"' "${legacy}"/*.xml | grep -q 'time="0\.0[1-9]'; then

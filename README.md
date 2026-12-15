@@ -341,14 +341,16 @@ Help
 -d - <group id> - Disable Group
 -e - <group id> - Enable Group
 -t - Same as -a (kept for compatibility)
--r - <file> - also --results <file>; write the common results file (test-results/1 YAML)
+-r - <file> - also --results <file>; where to write the common results file (test-results/1 YAML).
+     It is always written: by default to $XTS_RUN_DIR, or the log folder (-l, /tmp/), as <program>-results.yaml
+--no-results - write no results file
 -f - <value> - Accepted and ignored (kept for compatibility)
 -l - Set the log Path
 -p - <profile_filename> - specify the profile to load YAML or JSON, also used by kvp_assert
 -h - Help
 ```
 
-`-r <file>` (or `--results <file>`) adds the common results file to any mode, from either backend: suites, levels, each test's status, duration, failure text and location. The format is [docs/results-schema.md](docs/results-schema.md). Without `-r`, every option behaves as before.
+Every run writes the common results file, in any mode, from either backend: suites, levels, each test's status, duration, failure text and location. It is not shown on screen; the run ends with a `Results:[<path>]` line, beside the `Logfile:[<path>]` line. By default it goes to `$XTS_RUN_DIR` when xts runs the test, otherwise beside the log (`/tmp/`, or the folder `-l` sets), as `<program>-results.yaml`. `-r <file>` (or `--results <file>`) chooses the file, and `--no-results` writes none. If the default folder can't be written, the run prints one warning and carries on: the test outcome never changes. A file you asked for with `-r` that can't be written fails the run. The format is [docs/results-schema.md](docs/results-schema.md). Every other option behaves as before.
 
 ### Modes of operation
 

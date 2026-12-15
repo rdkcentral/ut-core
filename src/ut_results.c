@@ -37,6 +37,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <limits.h>
 
 #include <ut.h>
 #include <ut_log.h>
@@ -67,6 +68,7 @@ typedef struct
 } UT_result_suite_t;
 
 static char *gResultsPath = NULL;
+static bool gResultsDefault = false; /* chosen by ut-core, not -r: a failed write only warns */
 static char *gProfiles[UT_RESULTS_MAX_PROFILES];
 static int gProfileCount = 0;
 static char gProgram[64] = "ut-core";
@@ -125,6 +127,59 @@ void UT_results_set_filename(const char *szPath)
 {
     free(gResultsPath);
     gResultsPath = copyString(szPath);
+    gResultsDefault = false;
+}
+
+const char *UT_results_use_default(const char *szLogFile)
+{
+    char dir[PATH_MAX];
+    char path[PATH_MAX];
+    const char *szRunDir = getenv("XTS_RUN_DIR");
+    const char *pSlash = szLogFile ? strrchr(szLogFile, '/') : NULL;
+
+    if (gResultsPath != NULL)
+    {
+        return NULL;
+    }
+    if (szRunDir != NULL && szRunDir[0] != '\0')
+    {
+        snprintf(dir, sizeof(dir), "%s", szRunDir);
+    }
+    else if (pSlash != NULL && pSlash != szLogFile)
+    {
+        snprintf(dir, sizeof(dir), "%.*s", (int)(pSlash - szLogFile), szLogFile);
+    }
+    else
+    {
+        snprintf(dir, sizeof(dir), "%s", pSlash ? "/" : "/tmp");
+    }
+    if (access(dir, W_OK) != 0)
+    {
+        UT_LOG(UT_LOG_ASCII_YELLOW "Results: can't write to [%s], so no results file (-r <file> to choose one)" UT_LOG_ASCII_NC, dir);
+        return NULL;
+    }
+    if (snprintf(path, sizeof(path), "%s/%s-results.yaml", dir, gProgram) >= (int)sizeof(path))
+    {
+        UT_LOG(UT_LOG_ASCII_YELLOW "Results: path too long under [%s], so no results file" UT_LOG_ASCII_NC, dir);
+        return NULL;
+    }
+    gResultsPath = copyString(path);
+    gResultsDefault = (gResultsPath != NULL);
+    return gResultsPath;
+}
+
+/* A default file that can't be written warns; one asked for with -r fails the run. */
+static UT_status_t writeFailed(void)
+{
+    if (gResultsDefault)
+    {
+        UT_LOG(UT_LOG_ASCII_YELLOW "Results: can't write [%s], so no results file" UT_LOG_ASCII_NC, gResultsPath);
+        releaseResults();
+        return UT_STATUS_OK;
+    }
+    UT_LOG_ERROR("Results: can't write [%s]", gResultsPath);
+    releaseResults();
+    return UT_STATUS_FAILURE;
 }
 
 bool UT_results_enabled(void)
@@ -309,9 +364,7 @@ UT_status_t UT_results_write(void)
     pFile = openResultsFile(gResultsPath);
     if (pFile == NULL)
     {
-        UT_LOG_ERROR("Results: can't write [%s]", gResultsPath);
-        releaseResults();
-        return UT_STATUS_FAILURE;
+        return writeFailed();
     }
 
     for (int i = 0; i < gSuiteCount; i++)
@@ -393,9 +446,7 @@ UT_status_t UT_results_write(void)
 
     if (fclose(pFile) != 0)
     {
-        UT_LOG_ERROR("Results: can't write [%s]", gResultsPath);
-        releaseResults();
-        return UT_STATUS_FAILURE;
+        return writeFailed();
     }
     UT_LOG(UT_LOG_ASCII_GREEN "Results" UT_LOG_ASCII_NC ":[" UT_LOG_ASCII_YELLOW "%s" UT_LOG_ASCII_NC "]", gResultsPath);
     releaseResults();

@@ -322,7 +322,7 @@ Deprecated aliases (still functional): `UT_ASSERT_EQUAL_KVP_PROFILE_BOOL`, `UT_A
 
 ## 7. CLI Options
 
-The test binary (built as `hal_test` by default) accepts these flags. Options are parsed with `getopt_long` using the option string `cabhf:l:tp:d:e:r:`, plus the long options `--results` and `--gtest_output`:
+The test binary (built as `hal_test` by default) accepts these flags. Options are parsed with `getopt_long` using the option string `cabhf:l:tp:d:e:r:`, plus the long options `--results`, `--no-results` and `--gtest_output`:
 
 | Flag | Description |
 |------|-------------|
@@ -330,7 +330,8 @@ The test binary (built as `hal_test` by default) accepts these flags. Options ar
 | `-b` | Basic mode -- run all tests, output to stdout |
 | `-a` | Automated mode -- generate xUnit/JUnit XML report |
 | `-t` | Sets `gOptions.testMode = UT_MODE_AUTOMATED` and `gOptions.listTest = true`; `listTest` is not read anywhere, so the effective behaviour is identical to `-a` (automated XML report). |
-| `-r <file>`, `--results <file>` | Also write the common results file (`test-results/1` YAML, see `docs/results-schema.md`) at the end of the run, from either backend, in any mode. |
+| `-r <file>`, `--results <file>` | Where to write the common results file (`test-results/1` YAML, see `docs/results-schema.md`). It is always written at the end of the run, from either backend, in any mode: by default to `$XTS_RUN_DIR`, or beside the log as `<program>-results.yaml`. A default folder that can't be written only warns; a `-r` file that can't be written fails the run. |
+| `--no-results` | Write no results file. |
 | `-l <path>` | Set log file output path (default: `/tmp/`) |
 | `-p <filename>` | Load a KVP profile (YAML or JSON); also used by the `kvp_assert` macros |
 | `-d <group_id>` | Disable test group (1-9, see `UT_groupID_t`) |

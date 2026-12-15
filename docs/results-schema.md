@@ -76,7 +76,7 @@ A test is `skipped` when it was registered but not run: its suite was disabled (
 
 ## Writing results from ut-core
 
-A ut-core test binary writes the file when run with `-r <file>` or `--results <file>`, in any mode, from the CUnit and the GoogleTest build alike. The same tests built for each backend give files that differ only in `run.producer.backend`, durations and the failure text each framework writes. `tests/results/run_results_tests.sh` checks this.
+A ut-core test binary always writes the file, in any mode: by default to `$XTS_RUN_DIR` when xts runs it, otherwise beside the log (`/tmp/`, or the folder `-l` sets), as `<program>-results.yaml`. `-r <file>` (or `--results <file>`) chooses the file, and `--no-results` turns it off. It is written from the CUnit and the GoogleTest build alike. The same tests built for each backend give files that differ only in `run.producer.backend`, durations and the failure text each framework writes. `tests/results/run_results_tests.sh` checks this.
 
 | Field | Filled from |
 |---|---|

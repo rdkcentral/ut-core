@@ -52,7 +52,9 @@ static void usage( void )
     TEST_INFO(( "-d - <group id> - Disable Group \n" ));
     TEST_INFO(( "-e - <group id> - Enable Group \n" ));
     TEST_INFO(( "-t - Same as -a (kept for compatibility)\n" ));
-    TEST_INFO(( "-r - <file> - also --results <file>; write the common results file (test-results/1 YAML)\n" ));
+    TEST_INFO(( "-r - <file> - also --results <file>; where to write the common results file (test-results/1 YAML).\n" ));
+    TEST_INFO(( "     It is always written: by default to $XTS_RUN_DIR, or the log folder (-l, /tmp/), as <program>-results.yaml\n" ));
+    TEST_INFO(( "--no-results - write no results file\n" ));
     TEST_INFO(( "-f - <value> - Accepted and ignored (kept for compatibility)\n" ));
     TEST_INFO(( "-l - Set the log Path\n" ));
     TEST_INFO(( "-p - <profile_filename> - specify the profile to load YAML or JSON, also used by kvp_assert\n" ));
@@ -84,6 +86,7 @@ static bool decodeOptions( int argc, char **argv )
     static struct option long_options[] = {
         {"gtest_output", required_argument, 0, 0}, // 0 is used as a placeholder for gtest_output
         {"results", required_argument, 0, 'r'},
+        {"no-results", no_argument, 0, 'R'},
         {0, 0, 0, 0} // Terminator
     };
 
@@ -135,6 +138,10 @@ static bool decodeOptions( int argc, char **argv )
                 TEST_INFO(("Results File [%s]\n", optarg));
                 UT_results_set_filename(optarg);
                 break;
+            case 'R':
+                TEST_INFO(("No results file\n"));
+                gOptions.noResults = true;
+                break;
             case 'p':
                 TEST_INFO(("Using Profile[%s]\n", optarg));
                 UT_results_add_profile(optarg);
@@ -162,6 +169,20 @@ static bool decodeOptions( int argc, char **argv )
     for(; optind < argc; optind++)
     {
         TEST_INFO(("unknown arguments: %s\n", argv[optind]));
+    }
+
+    if (gOptions.noResults)
+    {
+        UT_results_set_filename(NULL);
+    }
+    else
+    {
+        const char *szResults = UT_results_use_default(UT_log_getLogFilename());
+
+        if (szResults != NULL)
+        {
+            TEST_INFO(("Results File [%s]\n", szResults));
+        }
     }
 
     UT_set_test_mode(gOptions.testMode);

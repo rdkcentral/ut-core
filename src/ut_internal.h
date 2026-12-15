@@ -64,6 +64,7 @@ typedef struct
 {
     TestMode_t  testMode; /**< The selected testing mode. */
     bool        listTest; /**< Flag to indicate whether to list available tests. */
+    bool        noResults; /**< --no-results: write no common results file. */
     char        filenameRoot[UT_MAX_FILENAME_STRING_SIZE]; /**< Base filename for test results. */
     char        filename[UT_MAX_FILENAME_STRING_SIZE];  /**< Full filename for test results. */
     bool        help; /**< Flag to indicate whether to display help information. */
@@ -135,6 +136,19 @@ typedef enum
  * @param szPath The file to write, or NULL to write none.
  */
 extern void UT_results_set_filename(const char *szPath);
+
+/**
+ * @brief Chooses the default results file when -r gave none.
+ *
+ * $XTS_RUN_DIR when set, otherwise the log file's folder (/tmp/ unless -l
+ * moved it), as <program>-results.yaml. A folder that can't be written
+ * gives one warning and no file; a default file that later fails to write
+ * warns without failing the run.
+ *
+ * @param szLogFile The log file's full path.
+ * @return The path chosen, or NULL when none was (or -r already set one).
+ */
+extern const char *UT_results_use_default(const char *szLogFile);
 
 /**
  * @brief Returns true when a results file was requested.
