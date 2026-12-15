@@ -17,6 +17,8 @@ To develop a L1, L2 testing suite to support vendor deliverables. This combines 
 
 Please refer to the release notes here :- [RELEASE.md](./RELEASE.md), for information on latest releases.
 
+New to testing in RDK? Start with [Testing from the bottom up](https://github.com/rdkcentral/xts_core/wiki/Testing-from-the-bottom-up): the test levels, the tools, what is expected of you, and how an assistant writes the test plan and suites with you.
+
 ## Primary Use Case — HAL Testing
 
 Each HAL uses the `ut-core` framework, which provides all the configuration required to support building and running a common testing environment.
