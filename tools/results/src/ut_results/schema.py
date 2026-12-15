@@ -26,7 +26,7 @@ checked (the package tests enforce this).
 
 import json
 import re
-from importlib import resources
+from pathlib import Path
 
 ANNOTATIONS = {"$schema", "$id", "$comment", "title", "description", "examples", "$defs"}
 SUPPORTED_KEYWORDS = ANNOTATIONS | {
@@ -47,7 +47,9 @@ _TYPES = {
 
 def load_schema(major):
     """Return the published JSON Schema for ``test-results/<major>``."""
-    path = resources.files("ut_results").joinpath("schema", f"test-results-{major}.json")
+    # beside this file, not importlib.resources.files: that needs Python 3.9,
+    # and the RDK build image (Ubuntu 20.04) has 3.8
+    path = Path(__file__).resolve().parent / "schema" / f"test-results-{major}.json"
     with path.open("r", encoding="utf-8") as handle:
         return json.load(handle)
 

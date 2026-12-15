@@ -27,7 +27,7 @@ version = "1.0.0"
 description = "Read, validate, merge and report common test results files (test-results/1)"
 readme = { text = "See docs/results-schema.md in rdkcentral/ut-core.", content-type = "text/plain" }
 license = { text = "Apache-2.0" }
-requires-python = ">=3.9"
+requires-python = ">=3.8"
 dependencies = ["PyYAML>=5.1"]
 
 [project.optional-dependencies]

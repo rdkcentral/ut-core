@@ -257,9 +257,28 @@ def to_junit(document):
                 ET.SubElement(case, "skipped", message=message)
     for key, value in totals.items():
         root.set(key, _num(value))
-    ET.indent(root)
+    _indent(root)
     text = ET.tostring(root, encoding="unicode")
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + _XML_FORBIDDEN.sub(_visible, text) + "\n"
+
+
+def _indent(element, level=0):
+    """Indent an XML tree in place, two spaces a level, as ET.indent does.
+
+    ET.indent needs Python 3.9; the RDK build image (Ubuntu 20.04) has 3.8.
+    Only whitespace around elements changes, never an element's own text.
+    """
+    pad = "\n" + "  " * level
+    children = list(element)
+    if children:
+        if not (element.text or "").strip():
+            element.text = pad + "  "
+        for child in children:
+            _indent(child, level + 1)
+        if not (children[-1].tail or "").strip():
+            children[-1].tail = pad
+    if level and not (element.tail or "").strip():
+        element.tail = pad
 
 
 # Characters XML 1.0 does not allow even escaped (ANSI colour codes in a

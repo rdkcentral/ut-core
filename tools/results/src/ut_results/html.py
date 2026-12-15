@@ -66,7 +66,8 @@ def find_results(root):
         try:
             found.append((name, load(text, name)))
         except ResultsError as error:
-            problems.append((name, str(error).removeprefix(f"{name}: ")))
+            message, prefix = str(error), f"{name}: "
+            problems.append((name, message[len(prefix):] if message.startswith(prefix) else message))
     if not found:
         where = "file" if root.is_file() else "folder"
         if problems:
