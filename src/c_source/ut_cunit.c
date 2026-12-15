@@ -123,6 +123,7 @@ void UT_Manage_Suite_Activation(int groupID, bool enable_disable)
 UT_status_t UT_run_tests( void )
 {
     CU_ErrorCode error;
+    unsigned int testsFailed;
     
     /* If any registration failed then stop here */
     if ( gRegisterFailed != 0 )
@@ -168,6 +169,10 @@ UT_status_t UT_run_tests( void )
         break;
     }
 
+    /* Read the result before CU_cleanup_registry() clears it: a failed test
+     * (including an unmet UT_MOCK_EXPECT_* expectation) fails the run. */
+    testsFailed = CU_get_number_of_tests_failed();
+
     CU_cleanup_registry();
     releaseGroups();
     error = CU_get_error();
@@ -185,6 +190,12 @@ UT_status_t UT_run_tests( void )
     UT_LOG( UT_LOG_ASCII_GREEN"---- end of test run ----\n"UT_LOG_ASCII_NC );
 
     UT_exit();
+
+    if ( testsFailed > 0 )
+    {
+        UT_LOG_ERROR( "%u test(s) failed", testsFailed );
+        return UT_STATUS_FAILURE;
+    }
 
     return UT_STATUS_OK;
 }

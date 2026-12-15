@@ -40,8 +40,7 @@ int main(int argc, char** argv)
     register_kvp_profile_testing_functions();
 #endif
 
-    UT_run_tests();
-
-    return 0;
+    /* A failed test must fail the process, so scripts and CI can see it */
+    return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
 
 }
