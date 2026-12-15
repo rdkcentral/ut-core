@@ -56,6 +56,8 @@ ifneq ($(VARIANT),CPP) # CUNIT case
   XCFLAGS += -DUT_CUNIT
   CUNIT_DIR = $(FRAMEWORK_DIR)/CUnit-2.1-3/CUnit
   INC_DIRS += $(CUNIT_DIR)/Headers $(UT_CORE_DIR)/src/c_source
+  # FFF (fff.h) for C mocking via include/ut_mock.h, fetched by build.sh
+  INC_DIRS += $(FRAMEWORK_DIR)/fff
   SRC_DIRS += $(CUNIT_DIR)/Sources/Framework $(UT_CORE_DIR)/src
   XLDFLAGS += $(YLDFLAGS) $(LDFLAGS) -L$(UT_CONTROL)/build/$(TARGET)/lib -lut_control -Wl,-rpath,$(UT_CONTROL)/build/$(TARGET)/lib -pthread -lpthread -lm
 
