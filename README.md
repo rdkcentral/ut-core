@@ -195,6 +195,31 @@ This will build the following directories `src/*.c`, in addition to core functio
 
 `skeletons/src` - will be included in the linux build to enable stubs to compile against
 
+#### Mocking C dependencies (FFF)
+
+The C variant mocks C functions with the [Fake Function Framework (FFF)](https://github.com/meekrosoft/fff) (MIT), which `build.sh` fetches into `framework/fff` at a pinned, hash-checked release. Include `ut_mock.h` (not pulled in by `ut.h`) and use its `UT_MOCK_*` macros, named to match the C++ `ut_gmock.h`:
+
+```c
+#include <ut.h>
+#include <ut_mock.h>
+
+UT_MOCK_VALUE_FUNC(int, hal_open, const char *);   /* fake int hal_open(const char *) */
+UT_MOCK_VOID_FUNC(hal_close, int);
+
+void test_open(void)
+{
+    UT_MOCK_RESET(hal_open);
+    UT_MOCK_RETURN(hal_open, 7);
+    code_under_test();
+    UT_MOCK_EXPECT_CALL_COUNT(hal_open, 1);
+    UT_MOCK_EXPECT_ARG_STRING_EQUAL(hal_open, 0, "/dev/sensor");
+}
+```
+
+FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail through CUnit like any `UT_ASSERT_*`, and a failed test makes `UT_run_tests()` return `UT_STATUS_FAILURE`. `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
+
+CMock was considered and not chosen: it needs Ruby and reports through Unity, so its mocks would need rerouting through CUnit. FFF is one header, needs no code generator at build time, and leaves the reporting to CUnit.
+
 ### Build the target `arm` environment with C language
 
 The toolchain must be sourced as above, once sources though swapping between linux & arm is possible as required.
@@ -514,3 +539,10 @@ cd ./tests
 make
 ./bin/ut-tests -b
 ``````
+
+To check the FFF mocking example, including that unmet expectations fail the run, and the fake generator:
+
+```bash
+./tests/build/bin/test_ut_mock.sh
+./scripts/test_autogenerate_fff.sh
+```
