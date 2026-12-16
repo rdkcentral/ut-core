@@ -89,6 +89,18 @@ for variant in C CPP; do
     mode=$(stat -c %a "${OUT}/pair-${lower}.yaml" 2>/dev/null)
     [ "${mode}" = 644 ] && pass "${variant}: results file created 0644" \
         || fail "${variant}: results file mode ${mode}, expected 644"
+    # Something already at the results path, a symlink included, is
+    # replaced, never followed: the file it points at is left as it was.
+    echo keep > "${OUT}/victim-${lower}"
+    ln -sf "${OUT}/victim-${lower}" "${OUT}/linked-${lower}.yaml"
+    "${pair}" -b -d 3 -r "${OUT}/linked-${lower}.yaml" >> "${run_log}" 2>&1
+    if [ "$(cat "${OUT}/victim-${lower}")" = keep ] && [ ! -L "${OUT}/linked-${lower}.yaml" ] \
+        && expect_totals "${OUT}/linked-${lower}.yaml" 2 2 1 1; then
+        pass "${variant}: a symlink at the results path is replaced, not followed"
+    else
+        fail "${variant}: a symlink at the results path was followed or not replaced"
+    fi
+    compgen -G "${OUT}/linked-${lower}.yaml.*" > /dev/null && fail "${variant}: temporary results file left behind"
     "${pair}" -b -d 3 --results "${OUT}/pair-long-${lower}.yaml" >> "${run_log}" 2>&1
     [ -f "${OUT}/pair-long-${lower}.yaml" ] && pass "${variant}: --results works" \
         || fail "${variant}: --results wrote no file"

@@ -329,22 +329,55 @@ static const char *levelName(UT_groupID_t level)
     return gLevelNames[level];
 }
 
-/* Create the file 0644 (before umask), not fopen's 0666. */
+/* The file is written beside its final name and renamed over it, so a
+ * symlink (or anything else) already at that name is replaced, never
+ * followed or truncated; a run that dies part way leaves no half file.
+ * Created 0644 (before umask), not fopen's 0666. */
+static char gTempPath[PATH_MAX];
+
 static FILE *openResultsFile(const char *szPath)
 {
     FILE *pFile;
-    int fd = open(szPath, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+    mode_t mask;
+    int fd;
 
-    if (fd < 0)
+    if (snprintf(gTempPath, sizeof(gTempPath), "%s.XXXXXX", szPath) >= (int)sizeof(gTempPath))
     {
+        gTempPath[0] = '\0';
         return NULL;
     }
-    pFile = fdopen(fd, "w");
-    if (pFile == NULL)
+    fd = mkstemp(gTempPath);
+    if (fd < 0)
+    {
+        gTempPath[0] = '\0';
+        return NULL;
+    }
+    mask = umask(0);
+    umask(mask);
+    if (fchmod(fd, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH) & ~mask) != 0
+        || (pFile = fdopen(fd, "w")) == NULL)
     {
         close(fd);
+        unlink(gTempPath);
+        gTempPath[0] = '\0';
+        return NULL;
     }
     return pFile;
+}
+
+/* Close the temporary file and move it to szPath; false on any failure. */
+static bool closeResultsFile(FILE *pFile, const char *szPath)
+{
+    bool ok = (fflush(pFile) == 0) && (fsync(fileno(pFile)) == 0);
+
+    ok = (fclose(pFile) == 0) && ok;
+    ok = ok && (rename(gTempPath, szPath) == 0);
+    if (!ok)
+    {
+        unlink(gTempPath);
+    }
+    gTempPath[0] = '\0';
+    return ok;
 }
 
 UT_status_t UT_results_write(void)
@@ -444,7 +477,7 @@ UT_status_t UT_results_write(void)
         }
     }
 
-    if (fclose(pFile) != 0)
+    if (!closeResultsFile(pFile, gResultsPath))
     {
         return writeFailed();
     }
