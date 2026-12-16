@@ -43,13 +43,15 @@ typedef struct
     UT_groupID_t groupId;
 } UT_test_group_t;
 
+/** Every registered suite and its group; grows as suites are added, no fixed limit. */
 typedef struct
 {
-    UT_test_group_t *groups[MAX_GROUPS];
+    UT_test_group_t **groups;
     int count;
+    int capacity;
 } UT_group_list_t;
 
-UT_group_list_t group_list = {.count = 0};
+UT_group_list_t group_list = {.groups = NULL, .count = 0, .capacity = 0};
 
 /** Pointer to the currently running suite. */
 static int gRegisterFailed;     /*!< Global Registration failed counter */
@@ -71,10 +73,17 @@ typedef struct
 static UT_test_record_t *gRecords;
 static int gRecordCount;
 static int gRecordCapacity;
-static CU_pSuite gInitFailedSuites[MAX_GROUPS];
-static int gInitFailedCount;
-static CU_pSuite gCleanupFailedSuites[MAX_GROUPS];
-static int gCleanupFailedCount;
+/** A list of suites that grows as needed, so no failure is ever dropped. */
+typedef struct
+{
+    CU_pSuite *suites;
+    int count;
+    int capacity;
+} UT_suite_list_t;
+
+static UT_suite_list_t gInitFailed;    /*!< Suites whose init failed on their latest run */
+static UT_suite_list_t gCleanupFailed; /*!< Suites whose cleanup failed on their latest run */
+static bool gFailureLost;              /*!< Out of memory recording a failure: the run still fails */
 
 static int internalInit( void );
 static int internalClean( void );
@@ -240,10 +249,17 @@ UT_test_suite_t *UT_add_suite_withGroupID( const char *pTitle, UT_InitialiseFunc
         return NULL;
     }
 
-    if (group_list.count >= MAX_GROUPS)
+    if (group_list.count == group_list.capacity)
     {
-        gRegisterFailed++;
-        return NULL;
+        int capacity = group_list.capacity ? group_list.capacity * 2 : 64;
+        UT_test_group_t **pGrown = (UT_test_group_t **)realloc(group_list.groups, capacity * sizeof(UT_test_group_t *));
+        if (pGrown == NULL)
+        {
+            gRegisterFailed++;
+            return NULL;
+        }
+        group_list.groups = pGrown;
+        group_list.capacity = capacity;
     }
 
     pSuite = CU_add_suite(pTitle, (CU_InitializeFunc)pInitFunction, (CU_CleanupFunc)pCleanupFunction);
@@ -332,7 +348,10 @@ static void releaseGroups( void )
     {
         free(group_list.groups[i]);
     }
+    free(group_list.groups);
+    group_list.groups = NULL;
     group_list.count = 0;
+    group_list.capacity = 0;
 }
 
 
@@ -367,23 +386,23 @@ static UT_test_record_t *findRecord( const CU_pTest pTest, bool create )
 }
 
 /* Drop pSuite from a list of suites (init or cleanup failed). */
-static void removeSuite( CU_pSuite *pList, int *pCount, const CU_pSuite pSuite )
+static void removeSuite( UT_suite_list_t *pList, const CU_pSuite pSuite )
 {
-    for (int i = 0; i < *pCount; i++)
+    for (int i = 0; i < pList->count; i++)
     {
-        if (pList[i] == pSuite)
+        if (pList->suites[i] == pSuite)
         {
-            pList[i] = pList[--(*pCount)];
+            pList->suites[i] = pList->suites[--pList->count];
             return;
         }
     }
 }
 
-static bool hasSuite( CU_pSuite *pList, int count, const CU_pSuite pSuite )
+static bool hasSuite( const UT_suite_list_t *pList, const CU_pSuite pSuite )
 {
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < pList->count; i++)
     {
-        if (pList[i] == pSuite)
+        if (pList->suites[i] == pSuite)
         {
             return true;
         }
@@ -391,12 +410,42 @@ static bool hasSuite( CU_pSuite *pList, int count, const CU_pSuite pSuite )
     return false;
 }
 
+/* Add pSuite to a list once, growing it as needed. */
+static void addSuite( UT_suite_list_t *pList, const CU_pSuite pSuite )
+{
+    if (hasSuite(pList, pSuite))
+    {
+        return;
+    }
+    if (pList->count == pList->capacity)
+    {
+        int capacity = pList->capacity ? pList->capacity * 2 : 16;
+        CU_pSuite *pGrown = (CU_pSuite *)realloc(pList->suites, capacity * sizeof(CU_pSuite));
+        if (pGrown == NULL)
+        {
+            gFailureLost = true;
+            return;
+        }
+        pList->suites = pGrown;
+        pList->capacity = capacity;
+    }
+    pList->suites[pList->count++] = pSuite;
+}
+
+static void releaseSuiteList( UT_suite_list_t *pList )
+{
+    free(pList->suites);
+    pList->suites = NULL;
+    pList->count = 0;
+    pList->capacity = 0;
+}
+
 /* The suite initialised this time: drop it from the failed list. Its
  * cleanup has not run yet on this pass, so forget any earlier failure. */
 static void clearInitFailed( const CU_pSuite pSuite )
 {
-    removeSuite(gInitFailedSuites, &gInitFailedCount, pSuite);
-    removeSuite(gCleanupFailedSuites, &gCleanupFailedCount, pSuite);
+    removeSuite(&gInitFailed, pSuite);
+    removeSuite(&gCleanupFailed, pSuite);
 }
 
 void UT_cunit_results_test_start( const CU_pTest pTest )
@@ -494,22 +543,16 @@ void UT_cunit_results_suite_init_failed( const CU_pSuite pSuite )
             pRecord->ran = false;
         }
     }
-    if (!suiteInitFailed(pSuite) && gInitFailedCount < MAX_GROUPS)
-    {
-        gInitFailedSuites[gInitFailedCount++] = pSuite;
-    }
+    addSuite(&gInitFailed, pSuite);
     /* Cleanup doesn't run after a failed init: no earlier cleanup failure stands. */
-    removeSuite(gCleanupFailedSuites, &gCleanupFailedCount, pSuite);
+    removeSuite(&gCleanupFailed, pSuite);
 }
 
 /* The suite's cleanup returned nonzero: its tests may all have passed, but
  * the run did not, so the results file gets a "Suite cleanup" error. */
 void UT_cunit_results_suite_cleanup_failed( const CU_pSuite pSuite )
 {
-    if (!hasSuite(gCleanupFailedSuites, gCleanupFailedCount, pSuite) && gCleanupFailedCount < MAX_GROUPS)
-    {
-        gCleanupFailedSuites[gCleanupFailedCount++] = pSuite;
-    }
+    addSuite(&gCleanupFailed, pSuite);
 }
 
 double UT_cunit_results_test_duration( const CU_pTest pTest )
@@ -533,7 +576,7 @@ static UT_groupID_t suiteGroup( const CU_pSuite pSuite )
 
 static bool suiteInitFailed( const CU_pSuite pSuite )
 {
-    return hasSuite(gInitFailedSuites, gInitFailedCount, pSuite);
+    return hasSuite(&gInitFailed, pSuite);
 }
 
 /**
@@ -572,7 +615,7 @@ static UT_status_t collectResults( void )
                     UT_results_add_test(pTest->pName, UT_RESULT_SKIPPED, 0, NULL, NULL);
                 }
             }
-            if (hasSuite(gCleanupFailedSuites, gCleanupFailedCount, pSuite))
+            if (hasSuite(&gCleanupFailed, pSuite))
             {
                 UT_results_add_test(UT_RESULTS_SUITE_CLEANUP, UT_RESULT_ERROR, 0, "Suite cleanup failed", NULL);
             }
@@ -589,7 +632,8 @@ static UT_status_t collectResults( void )
     gRecords = NULL;
     gRecordCount = 0;
     gRecordCapacity = 0;
-    gInitFailedCount = 0;
-    gCleanupFailedCount = 0;
+    releaseSuiteList(&gInitFailed);
+    releaseSuiteList(&gCleanupFailed);
+    gFailureLost = false;
     return status;
 }

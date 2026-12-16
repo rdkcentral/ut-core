@@ -29,7 +29,10 @@
  * adds a "Suite cleanup" error. run_results_tests.sh builds and runs both.
  */
 
+#include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <ut.h>
 
@@ -46,6 +49,30 @@ static int ResultsSetup_init(void)
 static int ResultsCleanup_clean(void)
 {
     return -1;
+}
+
+/* With RESULTS_MANY_SUITES set, this many suites fail their init and as
+ * many more fail their cleanup: well past the old limit of 100 suites. */
+#define RESULTS_MANY_SUITES 105
+
+static void ResultsMany_Passes(void)
+{
+    UT_ASSERT_TRUE(1);
+}
+
+static void addManySuites(void)
+{
+    for (int i = 0; i < 2 * RESULTS_MANY_SUITES; i++)
+    {
+        char name[32];
+        bool initFails = (i < RESULTS_MANY_SUITES);
+        UT_test_suite_t *pSuite;
+
+        snprintf(name, sizeof(name), "%s%03d", initFails ? "ManyInit" : "ManyCleanup", i);
+        pSuite = UT_add_suite_withGroupID(strdup(name), initFails ? ResultsSetup_init : NULL,
+                                          initFails ? NULL : ResultsCleanup_clean, UT_TESTS_L2);
+        UT_add_test(pSuite, "Passes", ResultsMany_Passes);
+    }
 }
 #else
 class ResultsL1 : public UTCore {};
@@ -150,6 +177,10 @@ int main(int argc, char **argv)
     UT_add_test(pSuite, "NeverRuns", ResultsSetup_NeverRuns);
     pSuite = UT_add_suite_withGroupID("ResultsCleanup", NULL, ResultsCleanup_clean, UT_TESTS_L1);
     UT_add_test(pSuite, "PassesBeforeCleanup", ResultsCleanup_PassesBeforeCleanup);
+    if (getenv("RESULTS_MANY_SUITES") != NULL)
+    {
+        addManySuites();
+    }
 #else
     if (getenv("RESULTS_GLOBAL_SETUP_FAILS") != NULL || getenv("RESULTS_GLOBAL_TEARDOWN_FAILS") != NULL)
     {

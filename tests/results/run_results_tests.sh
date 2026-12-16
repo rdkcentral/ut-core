@@ -31,6 +31,8 @@
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
+#   - CUnit runs and reports more than 100 suites, every failed init and
+#     cleanup among them included;
 #   - a failed GoogleTest global Environment::SetUp() or TearDown() is a
 #     "Global/Global setup" or "Global/Global teardown" error;
 #   - ut-test, ut-core's own suite, writes a valid file with its usual totals;
@@ -196,6 +198,15 @@ for variant in C CPP; do
     "${pair}" -b -d 1 -d 3 -r "${OUT}/disabled-${lower}.yaml" >> "${run_log}" 2>&1
     expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 6 0 \
         && pass "${variant}: -d 1 -d 3 runs only group 2" || fail "${variant}: -d 1 -d 3"
+
+    # Over 100 suites (CUnit): 105 fail their init and 105 their cleanup,
+    # and every one of those failures is in the file.
+    if [ "${variant}" = C ]; then
+        RESULTS_MANY_SUITES=1 "${pair}" -b -d 3 -r "${OUT}/many-${lower}.yaml" >> "${run_log}" 2>&1
+        expect_totals "${OUT}/many-${lower}.yaml" 108 2 1 212 \
+            && pass "C: 210 extra suites run, every failed init and cleanup reported" \
+            || fail "C: suites past 100 lost or their failures dropped"
+    fi
 
     # A global environment whose TearDown() fails after every suite (GoogleTest
     # only; CUnit has no global hook) adds a "Global teardown" error.
