@@ -140,6 +140,37 @@ run_command "test -f '${FW}/fff/fff.h' -a -d '${FW}/CUnit-2.1-3/CUnit/Headers' -
 run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT -c '$C' -o '${TMP}/mock_fixture_api.o' \
   -I'${UT_CORE_DIR}/include' -I'${FW}/fff' -I'${FW}/CUnit-2.1-3/CUnit/Headers' -I'${FW}/ut-control/include'"
 
+# Declarations under #if/#ifdef/#else keep their conditions: one fake per
+# branch, and the output compiles whichever branch the defines pick
+cat > "${TMP}/cond_api.h" <<'HDR'
+#ifndef COND_API_H
+#define COND_API_H
+int cond_open(void);
+#ifdef DEVICE_V2
+int cond_read(int handle, long *pValue);
+#else
+int cond_read(int handle);
+#endif
+#if defined(DEVICE_V2) && \
+    defined(HAS_CAL)
+#  if CAL_LEVEL > 1
+void cond_calibrate(int level);
+#  elif CAL_LEVEL == 1
+void cond_calibrate_basic(void);
+#  endif
+#endif
+#endif
+HDR
+run_command "./autogenerate_fff.sh -f ${TMP}/cond_api.h -o ${TMP}/cond > ${TMP}/cond.log 2>&1"
+run_command "grep -q '5 faked, 0 skipped' '${TMP}/cond.log'"
+run_command "! grep -qx '#ifndef COND_API_H' '${TMP}/cond/mock_cond_api.h' '${TMP}/cond/mock_cond_api.c'"
+for defs in "" "-DDEVICE_V2" "-DDEVICE_V2 -DHAS_CAL -DCAL_LEVEL=2" "-DDEVICE_V2 -DHAS_CAL -DCAL_LEVEL=1"; do
+  run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT ${defs} -c '${TMP}/cond/mock_cond_api.c' -o '${TMP}/cond.o' \
+    -I'${UT_CORE_DIR}/include' -I'${FW}/fff' -I'${FW}/CUnit-2.1-3/CUnit/Headers' -I'${FW}/ut-control/include'"
+done
+# the right fakes exist under each set of defines
+run_command "nm '${TMP}/cond.o' | grep -q 'cond_calibrate_basic_fake' && ! nm '${TMP}/cond.o' | grep -q ' cond_calibrate_fake'"
+
 # The committed example fakes match what the generator produces now
 EX="${UT_CORE_DIR}/tests/src/c_source/mock_example"
 run_command "./autogenerate_fff.sh -f '${EX}/example_hal.h' -o '${TMP}/example' > /dev/null"

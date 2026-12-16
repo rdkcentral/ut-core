@@ -32,8 +32,10 @@
 #*   **
 #*   ** @note  : Emits mock_<header>.h (one UT_MOCK_DECLARE_* per function)
 #*   **          and mock_<header>.c (the matching UT_MOCK_DEFINE_* and a
-#*   **          mock_<header>_reset_all() helper). Comments, preprocessor
-#*   **          lines, typedefs, struct/enum bodies and static or inline
+#*   **          mock_<header>_reset_all() helper). A declaration under
+#*   **          #if/#ifdef/#else keeps those conditions in every line made
+#*   **          for it. Comments, other preprocessor lines (and the
+#*   **          include guard), typedefs, struct/enum bodies and static or inline
 #*   **          functions are ignored. Declarations it cannot express as a
 #*   **          fake (variadic, array or function-pointer parameters,
 #*   **          function-pointer returns, more than 20 arguments) are
@@ -81,7 +83,13 @@ function AGT_fff_parse()
         $s =~ s{/\*.*?\*/}{ }gs;                 # block comments
         $s =~ s{//[^\n]*}{}g;                    # line comments
         $s =~ s{\\\n}{ }g;                       # line continuations
-        $s =~ s{^[ \t]*#[^\n]*}{}gm;             # preprocessor lines
+        # Conditional directives (#if, #ifdef, #ifndef, #elif, #else,
+        # #endif) become markers, so each fake keeps the conditions its
+        # declaration sits under; the include guard is not a condition.
+        my $guard = ($s =~ /\A(?:\s*#\s*(?:pragma|define\s+\S+\s*$)[^\n]*\n)*\s*#\s*ifndef\s+(\w+)\s*\n\s*#\s*define\s+\1\b/m) ? $1 : "";
+        my @pp;
+        $s =~ s{^[ \t]*(#[ \t]*(?:if|ifdef|ifndef|elif|else|endif)\b[^\n]*)}{push @pp, $1; ";\x01" . $#pp . "\x01;"}gme;
+        $s =~ s{^[ \t]*#[^\n]*}{}gm;             # other preprocessor lines
         $s =~ s{extern\s*"C"\s*\{}{ }g;          # C++ guards
         # Replace every brace block (struct/enum bodies, inline bodies) with
         # a statement end; a stray closing brace (from extern "C") is dropped.
@@ -95,7 +103,22 @@ function AGT_fff_parse()
         my %kw   = map { $_ => 1 } qw(void char short int long float double signed unsigned
                                      _Bool bool const volatile restrict __restrict __restrict__
                                      struct enum union register);
+        my @frames;   # open conditionals: [is the include guard, directive lines]
         for my $d (split /;/, $out) {
+            if ($d =~ /^\s*\x01(\d+)\x01\s*$/) {
+                my $dir = $pp[$1]; $dir =~ s/\s+$//;
+                if ($dir =~ /^#\s*if/) {
+                    my $is_guard = ($guard ne "" && !@frames && $dir =~ /^#\s*ifndef\s+\Q$guard\E\s*$/) ? 1 : 0;
+                    push @frames, [$is_guard, [$dir]];
+                } elsif ($dir =~ /^#\s*(?:elif|else)/) {
+                    push @{$frames[-1][1]}, $dir if @frames;
+                } elsif ($dir =~ /^#\s*endif/) {
+                    pop @frames;
+                }
+                next;
+            }
+            my @open = grep { !$_->[0] } @frames;
+            my $cond = scalar(@open) . "|" . join("\x02", map { @{$_->[1]} } @open);
             $d =~ s/\s+/ /g; $d =~ s/^ //; $d =~ s/ $//;
             next if $d eq "" || $d !~ /\(/;
             next if $d =~ /^typedef\b/;
@@ -147,6 +170,7 @@ function AGT_fff_parse()
             if ($bad ne "") { print "SKIP|$bad|$orig\n"; next; }
             if (@types > 20) { print "SKIP|more than 20 arguments|$orig\n"; next; }
             print "OK|$ret|$name|" . join(",", @types) . "\n";
+            print "CC|$cond\n";
         }
     ' "$1"
 }
@@ -184,10 +208,12 @@ MOCK_SOURCE="${AGT_OUTDIR}/mock_${STEM}.c"
 mapfile -t PARSED < <(AGT_fff_parse "${AGT_HEADER}")
 
 FAKES=()
+CONDS=()   # per fake: "<number of #endif>|<directive lines, \x02 between>"
 SKIPPED=0
 for line in "${PARSED[@]}"; do
     case "${line}" in
-        OK\|*) FAKES+=("${line#OK|}") ;;
+        OK\|*) FAKES+=("${line#OK|}"); CONDS+=("0|") ;;
+        CC\|*) CONDS[${#CONDS[@]}-1]="${line#CC|}" ;;
         SKIP\|*)
             rest="${line#SKIP|}"
             AGT_WARNING "Warning: skipped [${rest#*|}] (${rest%%|*})" >&2
@@ -221,6 +247,19 @@ function AGT_fff_fake()
     fi
 }
 
+# AGT_fff_wrap <index> <line>: print the line under the conditions its
+# declaration had in the header (#ifdef DEVICE_V2 ... #else ... #endif).
+function AGT_fff_wrap()
+{
+    local cond="${CONDS[$1]}" n lines i
+    n="${cond%%|*}"; lines="${cond#*|}"
+    if [ "${n}" -gt 0 ]; then
+        printf '%s\n' "${lines//$'\x02'/$'\n'}"
+    fi
+    echo "$2"
+    for ((i = 0; i < n; i++)); do echo "#endif"; done
+}
+
 # ---- Emit the fake declarations ------------------------------------------
 AGT_fff_copyright "${MOCK_HEADER}"
 {
@@ -231,8 +270,8 @@ AGT_fff_copyright "${MOCK_HEADER}"
     echo "#include <ut_mock.h>"
     echo "#include \"${HEADER_BASENAME}\""
     echo ""
-    for fake in "${FAKES[@]}"; do
-        echo "UT_MOCK_DECLARE_$(AGT_fff_fake "${fake}");"
+    for i in "${!FAKES[@]}"; do
+        AGT_fff_wrap "${i}" "UT_MOCK_DECLARE_$(AGT_fff_fake "${FAKES[$i]}");"
     done
     echo ""
     echo "/* Reset every fake above and the call order. */"
@@ -250,15 +289,15 @@ AGT_fff_copyright "${MOCK_SOURCE}"
     echo "/* A fake of a deprecated function must still refer to it. */"
     echo "#pragma GCC diagnostic ignored \"-Wdeprecated-declarations\""
     echo ""
-    for fake in "${FAKES[@]}"; do
-        echo "UT_MOCK_DEFINE_$(AGT_fff_fake "${fake}");"
+    for i in "${!FAKES[@]}"; do
+        AGT_fff_wrap "${i}" "UT_MOCK_DEFINE_$(AGT_fff_fake "${FAKES[$i]}");"
     done
     echo ""
     echo "void mock_${STEM}_reset_all(void)"
     echo "{"
-    for fake in "${FAKES[@]}"; do
-        rest="${fake#*|}"
-        echo "    UT_MOCK_RESET(${rest%%|*});"
+    for i in "${!FAKES[@]}"; do
+        rest="${FAKES[$i]#*|}"
+        AGT_fff_wrap "${i}" "    UT_MOCK_RESET(${rest%%|*});"
     done
     echo "    UT_MOCK_RESET_HISTORY();"
     echo "}"
