@@ -26,6 +26,8 @@
 #     backends, apart from backend, timings and assertion text, with a
 #     failed suite set-up reported as an error, and a failed suite cleanup
 #     (TearDownTestSuite()) as a "Suite cleanup" error, in -b and -a modes;
+#   - a results stream whose earlier write failed is never published
+#     (preload/stream_error.c);
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
@@ -46,6 +48,7 @@ OUT="${MY_DIR}/out"
 FAILED=0
 
 rm -rf "${OUT}" && mkdir -p "${OUT}"
+OUT="$(realpath "${OUT}")"
 export LD_LIBRARY_PATH="${UT_CORE_DIR}/framework/ut-control/build/linux/lib:${UT_CORE_DIR}/build/linux/cpp_libs/lib:${LD_LIBRARY_PATH:-}"
 
 fail() { echo "FAIL: $*"; FAILED=1; }
@@ -69,6 +72,12 @@ build_variant() {
       make -C "${UT_CORE_DIR}/tests" framework VARIANT="${variant}"
       make -C "${MY_DIR}" build VARIANT="${variant}" ) > "${log}" 2>&1
 }
+
+# The LD_PRELOAD shim that sets a write error on the results stream.
+SHIM="${OUT}/stream_error.so"
+if ! cc -shared -fPIC -o "${SHIM}" "${MY_DIR}/preload/stream_error.c" -ldl > "${OUT}/build-shim.log" 2>&1; then
+    fail "stream_error.so build failed, see ${OUT}/build-shim.log"
+fi
 
 for variant in C CPP; do
     lower=$(echo "${variant}" | tr '[:upper:]' '[:lower:]')
@@ -112,6 +121,21 @@ for variant in C CPP; do
     expect_totals "${OUT}/auto-${lower}.yaml" 3 2 1 2 \
         && pass "${variant}: -a reports the failed suite cleanup as an error" \
         || fail "${variant}: -a results totals"
+
+    # A write that failed earlier on the results stream (its error flag set,
+    # a later fflush succeeding) must fail the -r run and publish nothing.
+    if [ -f "${SHIM}" ]; then
+        werr="${OUT}/write-error-${lower}.yaml"
+        out=$(UT_STREAM_ERROR_PATH="${werr}." LD_PRELOAD="${SHIM}" "${pair}" -b -d 3 -r "${werr}" 2>&1); got=$?
+        echo "${out}" >> "${run_log}"
+        if ! grep -q "stream_error: error set on ${werr}\." <<< "${out}"; then
+            fail "${variant}: write-error shim never reached the results stream"
+        elif [ "${got}" != 0 ] && [ ! -e "${werr}" ] && ! compgen -G "${werr}.*" > /dev/null; then
+            pass "${variant}: a failed earlier write fails the run and publishes no file"
+        else
+            fail "${variant}: a failed earlier write: exit ${got}, file published or temp left"
+        fi
+    fi
 
     # ut-core's own suite, with -r added to its usual command line.
     ( cd "${suite_dir}" && LD_LIBRARY_PATH="${suite_dir}:${LD_LIBRARY_PATH}" ./ut-test -b -l "${OUT}" -p ./assets/test_kvp.yaml -p assets/config-test.yaml \

@@ -365,10 +365,13 @@ static FILE *openResultsFile(const char *szPath)
     return pFile;
 }
 
-/* Close the temporary file and move it to szPath; false on any failure. */
+/* Close the temporary file and move it to szPath; false on any failure.
+ * ferror() catches an earlier write that failed: stdio can drop the data
+ * it couldn't write, so a later fflush() may still succeed on what's left
+ * and the file would be published short. */
 static bool closeResultsFile(FILE *pFile, const char *szPath)
 {
-    bool ok = (fflush(pFile) == 0) && (fsync(fileno(pFile)) == 0);
+    bool ok = (fflush(pFile) == 0) && (ferror(pFile) == 0) && (fsync(fileno(pFile)) == 0);
 
     ok = (fclose(pFile) == 0) && ok;
     ok = ok && (rename(gTempPath, szPath) == 0);
