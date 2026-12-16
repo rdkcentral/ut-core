@@ -171,6 +171,18 @@ done
 # the right fakes exist under each set of defines
 run_command "nm '${TMP}/cond.o' | grep -q 'cond_calibrate_basic_fake' && ! nm '${TMP}/cond.o' | grep -q ' cond_calibrate_fake'"
 
+# A guard spelt #if !defined(X) or #if !defined X is still the guard: the
+# mock includes the header first, so replaying it would drop every fake
+for spelling in '#if !defined(GUARD_API_H)' '#if !defined GUARD_API_H' '# if ! defined ( GUARD_API_H )'; do
+  printf '%s\n#define GUARD_API_H\nint guard_open(void);\n#endif\n' "${spelling}" > "${TMP}/guard_api.h"
+  rm -rf "${TMP}/guard"
+  run_command "./autogenerate_fff.sh -f ${TMP}/guard_api.h -o ${TMP}/guard > /dev/null 2>&1"
+  run_command "! grep -qw 'GUARD_API_H' '${TMP}/guard/mock_guard_api.h' '${TMP}/guard/mock_guard_api.c'"
+  run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT -c '${TMP}/guard/mock_guard_api.c' -o '${TMP}/guard.o' \
+    -I'${UT_CORE_DIR}/include' -I'${FW}/fff' -I'${FW}/CUnit-2.1-3/CUnit/Headers' -I'${FW}/ut-control/include' \
+    && nm '${TMP}/guard.o' | grep -q ' guard_open_fake'"
+done
+
 # The committed example fakes match what the generator produces now
 EX="${UT_CORE_DIR}/tests/src/c_source/mock_example"
 run_command "./autogenerate_fff.sh -f '${EX}/example_hal.h' -o '${TMP}/example' > /dev/null"

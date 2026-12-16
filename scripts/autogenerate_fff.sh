@@ -86,7 +86,13 @@ function AGT_fff_parse()
         # Conditional directives (#if, #ifdef, #ifndef, #elif, #else,
         # #endif) become markers, so each fake keeps the conditions its
         # declaration sits under; the include guard is not a condition.
-        my $guard = ($s =~ /\A(?:\s*#\s*(?:pragma|define\s+\S+\s*$)[^\n]*\n)*\s*#\s*ifndef\s+(\w+)\s*\n\s*#\s*define\s+\1\b/m) ? $1 : "";
+        # The guard may be spelt #ifndef X, #if !defined(X) or #if !defined X.
+        my $notdef = qr/#\s*(?:ifndef\s+(\w+)|if\s*!\s*defined\s*(?:\(\s*(\w+)\s*\)|\s+(\w+)))\s*$/m;
+        my $guard = "";
+        if ($s =~ /\A(?:\s*#\s*(?:pragma|define\s+\S+\s*$)[^\n]*\n)*\s*($notdef)\s*\n\s*#\s*define\s+(\w+)\b/m) {
+            my $name = $2 // $3 // $4;
+            $guard = $name if $name eq $5;
+        }
         my @pp;
         $s =~ s{^[ \t]*(#[ \t]*(?:if|ifdef|ifndef|elif|else|endif)\b[^\n]*)}{push @pp, $1; ";\x01" . $#pp . "\x01;"}gme;
         $s =~ s{^[ \t]*#[^\n]*}{}gm;             # other preprocessor lines
@@ -108,7 +114,7 @@ function AGT_fff_parse()
             if ($d =~ /^\s*\x01(\d+)\x01\s*$/) {
                 my $dir = $pp[$1]; $dir =~ s/\s+$//;
                 if ($dir =~ /^#\s*if/) {
-                    my $is_guard = ($guard ne "" && !@frames && $dir =~ /^#\s*ifndef\s+\Q$guard\E\s*$/) ? 1 : 0;
+                    my $is_guard = ($guard ne "" && !@frames && $dir =~ /^$notdef/ && ($1 // $2 // $3) eq $guard) ? 1 : 0;
                     push @frames, [$is_guard, [$dir]];
                 } elsif ($dir =~ /^#\s*(?:elif|else)/) {
                     push @{$frames[-1][1]}, $dir if @frames;
