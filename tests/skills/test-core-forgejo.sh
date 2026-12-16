@@ -82,12 +82,17 @@ git checkout -qb feature/2-pr develop && echo "# demo in a PR" > skills/demo/SKI
 git commit -qam "Change demo in a PR" && git push -q 2>/dev/null "$push/tester/skills.git" feature/2-pr
 api -d '{"head":"feature/2-pr","base":"develop","title":"Demo PR"}' "$base/api/v1/repos/tester/skills/pulls" >/dev/null || { echo "could not open the test PR"; exit 2; }
 git checkout -q develop && git push -q 2>/dev/null "$push/tester/private-skills.git" develop
+# a skill folder that is a symlink to a folder on the user's machine
+victim=$work/victim; mkdir -p "$victim/.git" && echo "# victim" > "$victim/SKILL.md" && echo keep > "$victim/.git/HEAD"
+git checkout -qb feature/3-link develop && ln -s "$victim" skills/link
+git add skills/link && git commit -qm "Link a skill outside the repo" && git push -q 2>/dev/null "$push/tester/skills.git" feature/3-link
+git checkout -q develop
 cd - >/dev/null
 # the server finishes setting up repos in the background: wait until every
 # ref the checks use answers, so a check never races the set-up
 for _ in $(seq 30); do
   [ "$(git ls-remote "$base/tester/skills" refs/heads/develop refs/heads/feature/1-change \
-       refs/tags/v1.0 refs/pull/1/head 2>/dev/null | wc -l)" -ge 4 ] && break; sleep 1
+       refs/heads/feature/3-link refs/tags/v1.0 refs/pull/1/head 2>/dev/null | wc -l)" -ge 5 ] && break; sleep 1
 done
 
 # --- the card, in a home of its own -------------------------------------
@@ -172,11 +177,22 @@ check "nothing outside the skills folder touched" "keep"   "$(cat "$HOME/keep/fi
 use "$off" "demo $base/tester/skills/src/branch/develop/skills/demo"
 check "ref that looks like an option refused" "is not a link" "$(xts core skills install demo@--upload-pack=touch 2>&1)"
 
+# a skill folder that is a symlink is never followed out of the repo
+use "$off" "link $base/tester/skills/src/branch/feature/3-link/skills/link"
+check "symlinked skill folder refused"  "is not inside"    "$(xts core skills install link 2>&1)"
+check "linked folder's .git left alone" "keep"             "$(cat "$victim/.git/HEAD" 2>/dev/null)"
+if [ ! -e "$victim/.source" ] && [ ! -e "$HOME/.agents/skills/link" ]; then ok "nothing written through the link"
+else bad "nothing written through the link"; fi
+
 # your own copy from a folder, then back to the published list
 mkdir -p "$work/mine/demo" && echo "# my own demo" > "$work/mine/demo/SKILL.md"
 xts core skills use demo "$work/mine/demo" >/dev/null 2>&1
 xts core skills update >/dev/null 2>&1
 check "use: your own folder"            "my own demo"      "$(skill demo)"
+ln -s "$work/mine/demo" "$work/mine/demo-link"
+xts core skills use demo "$work/mine/demo-link" >/dev/null 2>&1; xts core skills update >/dev/null 2>&1
+if [ -d "$HOME/.agents/skills/demo" ] && [ ! -L "$HOME/.agents/skills/demo" ] && [ ! -e "$work/mine/demo/.source" ]
+then ok "own folder through a symlink is copied, not linked"; else bad "own folder through a symlink is copied, not linked"; fi
 xts core skills use demo off >/dev/null 2>&1
 if [ ! -e "$HOME/.agents/skills/demo" ]; then ok "use off: skill removed"; else bad "use off: skill removed"; fi
 xts core skills use demo "$work/mine/demo" >/dev/null 2>&1; xts core skills update >/dev/null 2>&1

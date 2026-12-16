@@ -190,7 +190,7 @@ x-lib: &lib |
     [ -n "$sha" ] || { echo "$name: cannot reach $repo $ref" >&2; return 1; }
     tmp=$(mktemp -d)
     if [ "$repo" = local ]; then
-      cp -R "$ref" "$tmp/skill" && src="$tmp/skill"
+      real=$(cd "$ref" 2>/dev/null && pwd -P) && cp -R "$real" "$tmp/skill" && src="$tmp/skill"
     else
       # fetch just that ref with git, so any host and its access work
       g init -q "$tmp/x" && g -C "$tmp/x" fetch -q --depth 1 "$repo" "$(gitref "$ref")" \
@@ -199,12 +199,16 @@ x-lib: &lib |
         || { echo "$name: cannot fetch $repo $ref" >&2; rm -rf "$tmp"; return 1; }
       src="$tmp/x/$path"
     fi
+    # the real folder: a skill folder that is a symlink must not lead the
+    # copy (or the clean-up after it) anywhere outside what was fetched
+    root=$(cd "$tmp" && pwd -P); src=$(cd "$src" 2>/dev/null && pwd -P) || src=""
+    case "$src/" in "$root"/?*) ;; *) echo "$name: folder $path is not inside $repo $ref" >&2; rm -rf "$tmp"; return 1;; esac
     [ -f "$src/SKILL.md" ] || { echo "no SKILL.md at $repo $ref $path" >&2; rm -rf "$tmp"; return 1; }
     for t in $(targets); do
-      if [ -d "$t/$name" ] && [ ! -f "$t/$name/.source" ]; then
+      if [ -L "$t/$name" ] || { [ -d "$t/$name" ] && [ ! -f "$t/$name/.source" ]; }; then
         echo "$name: $t/$name was not installed by xts, left alone" >&2; continue
       fi
-      rm -rf "$t/$name"; mkdir -p "$t"; cp -R "$src" "$t/$name"
+      rm -rf "$t/$name"; mkdir -p "$t/$name"; cp -R "$src/." "$t/$name"
       rm -rf "$t/$name/.git"; rm -f "$t/$name/.source"; echo "$repo $ref $path $sha" > "$t/$name/.source"
     done
     # an earlier version also copied into ~/.copilot/skills; ~/.agents/skills covers it
