@@ -47,7 +47,8 @@
 # install (no .source file in it) is never overwritten.
 # Installs into ~/.agents/skills, and into an AI CLI tool's own skills
 # folder where one is set up. Each copy records the commit it came from,
-# so xts can tell when its branch or PR moves: xts runs `check` once a day.
+# so xts can tell when its branch or PR moves: `xts core check`, or
+# `xts alias list --check` for every alias, says what has moved.
 
 x-lib: &lib |
   # The functions below go into a private file in the cache folder of the user
