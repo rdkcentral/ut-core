@@ -26,7 +26,7 @@ from conftest import minimal
 
 from ut_results import ResultsError, load, merge
 from ut_results.cli import main
-from ut_results.report import diff, flaky, load_quarantine
+from ut_results.report import diff, flaky, is_quarantined, load_quarantine
 from ut_results.schema import load_schema
 
 
@@ -141,3 +141,21 @@ def test_a_quarantine_file_that_is_not_utf8_is_a_plain_error(tmp_path):
     path.write_bytes(b"quarantine:\n  - {test: \xff\xfe}\n")
     with pytest.raises(ResultsError, match="not UTF-8"):
         load_quarantine(path)
+
+
+def test_slashes_in_names_never_make_two_tests_one():
+    previous = minimal(**{"a/b": [("c", "passed")], "a": [("b/c", "failed")]})
+    current = minimal(**{"a/b": [("c", "failed")], "a": [("b/c", "passed")]})
+    found = diff(previous, current)
+    assert [key for key, _, _ in found["new_failures"]] == ["a\\/b/c"]
+    assert [key for key, _, _ in found["fixed"]] == ["a/b\\/c"]
+
+
+def test_a_whole_suite_quarantine_with_a_slash_in_its_name(tmp_path):
+    path = tmp_path / "q.yaml"
+    path.write_text("quarantine:\n  - {test: 'a\\/b/*', approved_by: Gerald}\n")
+    approved, _ = load_quarantine(path)
+    document = minimal(**{"a/b": [("c", "failed")], "a": [("b/c", "failed")]})
+    held = [key for key, _, _ in diff(minimal(), document)["new_failures"]
+            if is_quarantined(key, approved)]
+    assert held == ["a\\/b/c"]

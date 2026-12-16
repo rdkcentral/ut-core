@@ -220,9 +220,32 @@ def iter_tests(document):
             yield suite, test
 
 
+def _escape(name):
+    return str(name).replace("\\", "\\\\").replace("/", "\\/")
+
+
 def test_key(suite, test):
-    """Return the identity of a test across runs: ``suite/test``."""
-    return f"{suite['name']}/{test['name']}"
+    """Return the identity of a test across runs: ``suite/test``.
+
+    A ``/`` or ``\\`` inside either name is escaped with ``\\``, so the
+    key splits back into the same two names: suite ``a/b`` with test
+    ``c`` is ``a\\/b/c``, never the same key as suite ``a`` with test
+    ``b/c``. Names without either character are unchanged.
+    """
+    return f"{_escape(suite['name'])}/{_escape(test['name'])}"
+
+
+def key_suite(key):
+    """Return the suite part of a :func:`test_key`, still escaped."""
+    escaped = False
+    for index, char in enumerate(key):
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == "/":
+            return key[:index]
+    return key
 
 
 def _version():

@@ -121,7 +121,7 @@ Every command exits 2 when a file can't be read or isn't a supported results fil
 
 `flaky` groups runs by commit (`run.commit`, else `source.commit`) and target (`run.target.device`, else `run.target.platform`). Runs that record neither are grouped together.
 
-The quarantine file lists tests a person has agreed to set aside. An entry counts only once `approved_by` is filled in; `test` is `<suite>/<test>`, or `<suite>/*` for a whole suite.
+The quarantine file lists tests a person has agreed to set aside. An entry counts only once `approved_by` is filled in; `test` is `<suite>/<test>`, or `<suite>/*` for a whole suite. A `/` or `\` inside a suite or test name is written `\/` or `\\`, as `ut-results diff` and `flaky` print it, so suite `a/b` is `a\/b/*`.
 
 ```yaml
 quarantine:

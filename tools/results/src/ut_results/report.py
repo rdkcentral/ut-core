@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 
 import yaml
 
-from ut_results.results import ResultsError, iter_tests, started_time, test_key
+from ut_results.results import ResultsError, iter_tests, key_suite, started_time, test_key
 
 FAILING = ("failed", "error")
 
@@ -73,8 +73,7 @@ def is_quarantined(key, quarantine):
     """Return the quarantine entry covering ``key`` (``suite/test``), if any."""
     if key in quarantine:
         return quarantine[key]
-    suite = key.split("/", 1)[0]
-    return quarantine.get(f"{suite}/*")
+    return quarantine.get(f"{key_suite(key)}/*")
 
 
 # --- show / summary ------------------------------------------------------
