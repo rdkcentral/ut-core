@@ -73,6 +73,8 @@ static int gRecordCount;
 static int gRecordCapacity;
 static CU_pSuite gInitFailedSuites[MAX_GROUPS];
 static int gInitFailedCount;
+static CU_pSuite gCleanupFailedSuites[MAX_GROUPS];
+static int gCleanupFailedCount;
 
 static int internalInit( void );
 static int internalClean( void );
@@ -364,17 +366,37 @@ static UT_test_record_t *findRecord( const CU_pTest pTest, bool create )
     return &gRecords[gRecordCount++];
 }
 
-/* The suite initialised this time: drop it from the failed list. */
-static void clearInitFailed( const CU_pSuite pSuite )
+/* Drop pSuite from a list of suites (init or cleanup failed). */
+static void removeSuite( CU_pSuite *pList, int *pCount, const CU_pSuite pSuite )
 {
-    for (int i = 0; i < gInitFailedCount; i++)
+    for (int i = 0; i < *pCount; i++)
     {
-        if (gInitFailedSuites[i] == pSuite)
+        if (pList[i] == pSuite)
         {
-            gInitFailedSuites[i] = gInitFailedSuites[--gInitFailedCount];
+            pList[i] = pList[--(*pCount)];
             return;
         }
     }
+}
+
+static bool hasSuite( CU_pSuite *pList, int count, const CU_pSuite pSuite )
+{
+    for (int i = 0; i < count; i++)
+    {
+        if (pList[i] == pSuite)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The suite initialised this time: drop it from the failed list. Its
+ * cleanup has not run yet on this pass, so forget any earlier failure. */
+static void clearInitFailed( const CU_pSuite pSuite )
+{
+    removeSuite(gInitFailedSuites, &gInitFailedCount, pSuite);
+    removeSuite(gCleanupFailedSuites, &gCleanupFailedCount, pSuite);
 }
 
 void UT_cunit_results_test_start( const CU_pTest pTest )
@@ -476,6 +498,18 @@ void UT_cunit_results_suite_init_failed( const CU_pSuite pSuite )
     {
         gInitFailedSuites[gInitFailedCount++] = pSuite;
     }
+    /* Cleanup doesn't run after a failed init: no earlier cleanup failure stands. */
+    removeSuite(gCleanupFailedSuites, &gCleanupFailedCount, pSuite);
+}
+
+/* The suite's cleanup returned nonzero: its tests may all have passed, but
+ * the run did not, so the results file gets a "Suite cleanup" error. */
+void UT_cunit_results_suite_cleanup_failed( const CU_pSuite pSuite )
+{
+    if (!hasSuite(gCleanupFailedSuites, gCleanupFailedCount, pSuite) && gCleanupFailedCount < MAX_GROUPS)
+    {
+        gCleanupFailedSuites[gCleanupFailedCount++] = pSuite;
+    }
 }
 
 double UT_cunit_results_test_duration( const CU_pTest pTest )
@@ -499,14 +533,7 @@ static UT_groupID_t suiteGroup( const CU_pSuite pSuite )
 
 static bool suiteInitFailed( const CU_pSuite pSuite )
 {
-    for (int i = 0; i < gInitFailedCount; i++)
-    {
-        if (gInitFailedSuites[i] == pSuite)
-        {
-            return true;
-        }
-    }
-    return false;
+    return hasSuite(gInitFailedSuites, gInitFailedCount, pSuite);
 }
 
 /**
@@ -514,7 +541,8 @@ static bool suiteInitFailed( const CU_pSuite pSuite )
  *
  * A test that ran reports what its handler recorded. A test that didn't run
  * is an error when its suite failed to initialise, otherwise skipped
- * (its suite or the test was inactive).
+ * (its suite or the test was inactive). A suite whose cleanup failed gets
+ * one more entry, "Suite cleanup", as an error.
  */
 static UT_status_t collectResults( void )
 {
@@ -544,6 +572,10 @@ static UT_status_t collectResults( void )
                     UT_results_add_test(pTest->pName, UT_RESULT_SKIPPED, 0, NULL, NULL);
                 }
             }
+            if (hasSuite(gCleanupFailedSuites, gCleanupFailedCount, pSuite))
+            {
+                UT_results_add_test(UT_RESULTS_SUITE_CLEANUP, UT_RESULT_ERROR, 0, "Suite cleanup failed", NULL);
+            }
         }
         status = UT_results_write();
     }
@@ -558,5 +590,6 @@ static UT_status_t collectResults( void )
     gRecordCount = 0;
     gRecordCapacity = 0;
     gInitFailedCount = 0;
+    gCleanupFailedCount = 0;
     return status;
 }

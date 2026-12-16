@@ -25,8 +25,9 @@ The pair files come from the same tests (src/ut_results_pair.c) built for
 each backend. They must be valid test-results/1 and differ only in
 run.producer.backend, timings, the assertion text each framework writes
 (message) and where a failed suite set-up was raised (location of an
-error). Further files only have to be valid; the pair files' run.id must
-all differ.
+error). A failed suite cleanup (CUnit) or TearDownTestSuite() (GoogleTest)
+must add a "Suite cleanup" error to its suite. Further files only have to
+be valid; the pair files' run.id must all differ.
 """
 
 import copy
@@ -68,7 +69,7 @@ def main(argv):
     expect(cunit["run"]["producer"]["backend"] == "cunit", "first file is not from the CUnit build")
     expect(gtest["run"]["producer"]["backend"] == "gtest", "second file is not from the GoogleTest build")
     expect(comparable(cunit) == comparable(gtest), "files differ beyond backend, timings and messages")
-    expect(cunit["totals"] == {"passed": 2, "failed": 2, "skipped": 1, "errors": 1},
+    expect(cunit["totals"] == {"passed": 3, "failed": 2, "skipped": 1, "errors": 2},
            f"unexpected totals {cunit['totals']}")
 
     for document in (cunit, gtest):
@@ -87,8 +88,14 @@ def main(argv):
                f"{backend}: failed suite set-up should make its test an error with a message, got {broken}")
         if backend == "gtest":
             expect(".c:" in broken.get("location", ""), f"{backend}: SetUpTestSuite() error has no file:line")
+        cleanup = tests.get("ResultsCleanup/Suite cleanup", {})
+        expect(tests["ResultsCleanup/PassesBeforeCleanup"]["status"] == "passed"
+               and cleanup.get("status") == "error" and cleanup.get("message"),
+               f"{backend}: failed suite cleanup should add a 'Suite cleanup' error with a message, got {cleanup}")
+        if backend == "gtest":
+            expect(".c:" in cleanup.get("location", ""), f"{backend}: TearDownTestSuite() error has no file:line")
         levels = [s["level"] for s in document["suites"]]
-        expect(levels == ["L1", "L2", "L3", "L1"], f"{backend}: levels {levels}")
+        expect(levels == ["L1", "L2", "L3", "L1", "L1"], f"{backend}: levels {levels}")
         profiles = [pathlib.Path(p).name for p in document["run"].get("profile", [])]
         expect(profiles == ["test_kvp.yaml", "config-test.yaml"], f"{backend}: profile list {profiles}")
 

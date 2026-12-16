@@ -127,8 +127,11 @@ typedef enum
     UT_RESULT_PASSED = 0, /**< The test ran and every assertion held. */
     UT_RESULT_FAILED,     /**< The test ran and an assertion failed. */
     UT_RESULT_SKIPPED,    /**< The test was registered but not run (disabled, or ignored). */
-    UT_RESULT_ERROR       /**< The test could not run (its suite failed to initialise). */
+    UT_RESULT_ERROR       /**< The test could not run (its suite failed to initialise), or its suite's cleanup failed. */
 } UT_result_status_t;
+
+/** Name of the extra error entry added to a suite whose cleanup failed. */
+#define UT_RESULTS_SUITE_CLEANUP "Suite cleanup"
 
 /**
  * @brief Sets the common results file to write (-r / --results).

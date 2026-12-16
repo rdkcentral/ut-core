@@ -64,6 +64,7 @@ extern void UT_automated_enable_junit_xml(CU_BOOL bFlag);
 extern void UT_cunit_results_test_start(const CU_pTest pTest);
 extern void UT_cunit_results_test_complete(const CU_pTest pTest, const CU_pFailureRecord pFailure);
 extern void UT_cunit_results_suite_init_failed(const CU_pSuite pSuite);
+extern void UT_cunit_results_suite_cleanup_failed(const CU_pSuite pSuite);
 extern double UT_cunit_results_test_duration(const CU_pTest pTest);
 
 #endif  /*  __UT_CUNIT_INTERNAL_H  */

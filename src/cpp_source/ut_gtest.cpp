@@ -69,7 +69,7 @@ struct UTResultRecord
     std::string location;
 };
 
-/** @brief A failure raised in a suite's SetUpTestSuite(). */
+/** @brief A failure raised in a suite's SetUpTestSuite() or TearDownTestSuite(). */
 struct UTSuiteSetupFailure
 {
     std::string message;
@@ -80,13 +80,20 @@ struct UTSuiteSetupFailure
 static std::map<std::pair<std::string, std::string>, UTResultRecord> gResultCache;
 /*!< Suites whose SetUpTestSuite() failed in the current GoogleTest invocation */
 static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteSetupFailures;
+/*!< Suites whose TearDownTestSuite() failed in the current GoogleTest invocation */
+static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteTeardownFailures;
+/*!< TearDownTestSuite() failure from each suite's last run, for the results file */
+static std::map<std::string, UTSuiteSetupFailure> gTeardownCache;
 
 /**
- * @brief Records failures raised in SetUpTestSuite().
+ * @brief Records failures raised in SetUpTestSuite() and TearDownTestSuite().
  *
- * GoogleTest reports them on the suite and then skips each of its tests,
- * which would make a broken suite look skipped. A failure reported after
- * a suite starts and before its first test starts came from SetUpTestSuite().
+ * GoogleTest reports them on the suite (its ad_hoc_test_result()), not on
+ * any test: a failed set-up then skips each test, which would make a broken
+ * suite look skipped, and a failed tear-down would leave only passes. A
+ * failure reported after a suite starts and before its first test starts
+ * came from SetUpTestSuite(); one after its last test ends and before the
+ * suite ends came from TearDownTestSuite().
  */
 class UTSuiteSetupListener : public ::testing::EmptyTestEventListener
 {
@@ -94,31 +101,38 @@ public:
     void OnTestIterationStart(const ::testing::UnitTest & /*unit_test*/, int /*iteration*/) override
     {
         gSuiteSetupFailures.clear();
+        gSuiteTeardownFailures.clear();
     }
 
     void OnTestSuiteStart(const ::testing::TestSuite &test_suite) override
     {
         mSuite = test_suite.name();
-        mInSetup = true;
+        mPhase = Phase::SetUp;
     }
 
     void OnTestStart(const ::testing::TestInfo & /*test_info*/) override
     {
-        mInSetup = false;
+        mPhase = Phase::InTest;
+    }
+
+    void OnTestEnd(const ::testing::TestInfo & /*test_info*/) override
+    {
+        mPhase = Phase::AfterTest;
     }
 
     void OnTestSuiteEnd(const ::testing::TestSuite & /*test_suite*/) override
     {
-        mInSetup = false;
+        mPhase = Phase::None;
     }
 
     void OnTestPartResult(const ::testing::TestPartResult &part) override
     {
-        if (!mInSetup || !part.failed())
+        if (!part.failed() || (mPhase != Phase::SetUp && mPhase != Phase::AfterTest))
         {
             return;
         }
-        UTSuiteSetupFailure &failure = gSuiteSetupFailures[mSuite];
+        UTSuiteSetupFailure &failure = (mPhase == Phase::SetUp) ? gSuiteSetupFailures[mSuite]
+                                                                : gSuiteTeardownFailures[mSuite];
         if (!failure.message.empty())
         {
             failure.message += "\n";
@@ -131,8 +145,9 @@ public:
     }
 
 private:
+    enum class Phase { None, SetUp, InTest, AfterTest };
     std::string mSuite;
-    bool mInSetup = false;
+    Phase mPhase = Phase::None;
 };
 
 /**
@@ -154,6 +169,20 @@ static void cacheRunResults()
     {
         const ::testing::TestSuite *test_suite = unit_test.GetTestSuite(i);
         auto setupFailure = gSuiteSetupFailures.find(test_suite->name());
+
+        if (test_suite->should_run())
+        {
+            /* The suite ran in this invocation: its tear-down outcome replaces any earlier one */
+            auto teardownFailure = gSuiteTeardownFailures.find(test_suite->name());
+            if (teardownFailure != gSuiteTeardownFailures.end())
+            {
+                gTeardownCache[test_suite->name()] = teardownFailure->second;
+            }
+            else
+            {
+                gTeardownCache.erase(test_suite->name());
+            }
+        }
 
         for (int j = 0; j < test_suite->total_test_count(); ++j)
         {
@@ -1432,7 +1461,9 @@ UT_status_t startup_system( void )
  * Each test reports its latest cached outcome (see cacheRunResults()). A
  * test no invocation ran (its group disabled with -d, or never selected in
  * console mode) is skipped, as is one that called UT_IGNORE_TEST(). A test
- * whose suite's SetUpTestSuite() failed is an error. Failure text is one
+ * whose suite's SetUpTestSuite() failed is an error. A suite whose
+ * TearDownTestSuite() failed gets one more entry, "Suite cleanup", as an
+ * error, matching a failed CUnit suite cleanup. Failure text is one
  * line per failed assertion; the location is the first one's file:line.
  */
 static UT_status_t collectResults()
@@ -1465,8 +1496,16 @@ static UT_status_t collectResults()
                                     record.message.c_str(), record.location.c_str());
             }
         }
+        auto teardown = gTeardownCache.find(test_suite->name());
+        if (teardown != gTeardownCache.end())
+        {
+            std::string message = "TearDownTestSuite() failed: " + teardown->second.message;
+            UT_results_add_test(UT_RESULTS_SUITE_CLEANUP, UT_RESULT_ERROR, 0.0,
+                                message.c_str(), teardown->second.location.c_str());
+        }
     }
     gResultCache.clear();
+    gTeardownCache.clear();
     return UT_results_write();
 }
 

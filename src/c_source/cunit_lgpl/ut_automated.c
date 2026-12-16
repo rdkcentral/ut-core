@@ -574,6 +574,7 @@ static void automated_suite_init_failure_message_handler(const CU_pSuite pSuite)
  */
 static void automated_suite_cleanup_failure_message_handler(const CU_pSuite pSuite)
 {
+  UT_cunit_results_suite_cleanup_failed(pSuite);
   assert(NULL != pSuite);
   assert(NULL != pSuite->pName);
   assert(NULL != f_pTestResultFile);

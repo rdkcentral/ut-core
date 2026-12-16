@@ -72,7 +72,7 @@ Required fields are marked **R**. Every other field is optional.
 | `coverage.files[]` | `{path` **R**`, lines, functions, branches}` | gcov coverage; each count is `[hit, total]` |
 | `measurements[]` | `{test, name` **R**`, value` **R**`, unit, limit, pass}` | L4 performance, memory and worst-case figures |
 
-A test is `skipped` when it was registered but not run: its suite was disabled (`-d`), or the test called `UT_IGNORE_TEST()`. It is `error` when it could not run: its suite's initialisation failed.
+A test is `skipped` when it was registered but not run: its suite was disabled (`-d`), or the test called `UT_IGNORE_TEST()`. It is `error` when it could not run: its suite's initialisation failed. A suite whose cleanup failed (a CUnit suite cleanup function that returned nonzero, or a GoogleTest `TearDownTestSuite()` with a failed assertion) gets one more entry after its tests, `Suite cleanup`, with status `error`, so a run whose tests all passed but whose cleanup failed is not reported as a pass.
 
 ## Writing results from ut-core
 

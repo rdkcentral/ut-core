@@ -24,7 +24,8 @@
 # results file each writes (docs/results-schema.md):
 #   - ut-results-test (src/ut_results_pair.c) gives the same file from both
 #     backends, apart from backend, timings and assertion text, with a
-#     failed suite set-up reported as an error;
+#     failed suite set-up reported as an error, and a failed suite cleanup
+#     (TearDownTestSuite()) as a "Suite cleanup" error, in -b and -a modes;
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
@@ -95,7 +96,7 @@ for variant in C CPP; do
     ln -sf "${OUT}/victim-${lower}" "${OUT}/linked-${lower}.yaml"
     "${pair}" -b -d 3 -r "${OUT}/linked-${lower}.yaml" >> "${run_log}" 2>&1
     if [ "$(cat "${OUT}/victim-${lower}")" = keep ] && [ ! -L "${OUT}/linked-${lower}.yaml" ] \
-        && expect_totals "${OUT}/linked-${lower}.yaml" 2 2 1 1; then
+        && expect_totals "${OUT}/linked-${lower}.yaml" 3 2 1 2; then
         pass "${variant}: a symlink at the results path is replaced, not followed"
     else
         fail "${variant}: a symlink at the results path was followed or not replaced"
@@ -104,6 +105,13 @@ for variant in C CPP; do
     "${pair}" -b -d 3 --results "${OUT}/pair-long-${lower}.yaml" >> "${run_log}" 2>&1
     [ -f "${OUT}/pair-long-${lower}.yaml" ] && pass "${variant}: --results works" \
         || fail "${variant}: --results wrote no file"
+
+    # Automated mode (-a) records the failed suite cleanup too.
+    mkdir -p "${OUT}/auto-${lower}"
+    "${pair}" -a -d 3 -l "${OUT}/auto-${lower}" -r "${OUT}/auto-${lower}.yaml" >> "${run_log}" 2>&1
+    expect_totals "${OUT}/auto-${lower}.yaml" 3 2 1 2 \
+        && pass "${variant}: -a reports the failed suite cleanup as an error" \
+        || fail "${variant}: -a results totals"
 
     # ut-core's own suite, with -r added to its usual command line.
     ( cd "${suite_dir}" && LD_LIBRARY_PATH="${suite_dir}:${LD_LIBRARY_PATH}" ./ut-test -b -l "${OUT}" -p ./assets/test_kvp.yaml -p assets/config-test.yaml \
@@ -160,7 +168,7 @@ for variant in C CPP; do
 
     # -d keeps its meaning: groups 1 and 3 disabled leaves only ResultsL2 running.
     "${pair}" -b -d 1 -d 3 -r "${OUT}/disabled-${lower}.yaml" >> "${run_log}" 2>&1
-    expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 5 0 \
+    expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 6 0 \
         && pass "${variant}: -d 1 -d 3 runs only group 2" || fail "${variant}: -d 1 -d 3"
 
     # Console mode: run suite 1 (ResultsL1), then suite 2 (ResultsL2), then
@@ -168,7 +176,7 @@ for variant in C CPP; do
     if [ "${variant}" = CPP ]; then
         printf 'S\n1\nR\nM\nS\n2\nR\nM\nQ\n' | timeout 60 "${pair}" -c \
             -r "${OUT}/console-${lower}.yaml" >> "${run_log}" 2>&1
-        expect_totals "${OUT}/console-${lower}.yaml" 2 2 2 0 \
+        expect_totals "${OUT}/console-${lower}.yaml" 2 2 3 0 \
             && pass "CPP: console mode keeps suite A and suite B results" \
             || fail "CPP: console mode results"
     fi

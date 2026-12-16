@@ -25,7 +25,8 @@
  * Built as C for CUnit (VARIANT=C) and as C++ for GoogleTest (VARIANT=CPP),
  * so suite names, test names and assertion lines are identical. Some tests
  * fail on purpose, and ResultsSetup's suite set-up fails, so its test is an
- * error. run_results_tests.sh builds and runs both.
+ * error. ResultsCleanup's test passes but its suite cleanup fails, which
+ * adds a "Suite cleanup" error. run_results_tests.sh builds and runs both.
  */
 
 #include <unistd.h>
@@ -36,6 +37,12 @@
 
 /* The suite set-up fails, so its tests can't run. */
 static int ResultsSetup_init(void)
+{
+    return -1;
+}
+
+/* The suite cleanup fails after its test passed. */
+static int ResultsCleanup_clean(void)
 {
     return -1;
 }
@@ -52,10 +59,20 @@ public:
         UT_ASSERT_TRUE_FATAL(0);
     }
 };
+class ResultsCleanup : public UTCore
+{
+public:
+    /* The suite cleanup fails after its test passed. */
+    static void TearDownTestSuite()
+    {
+        UT_ASSERT_TRUE_FATAL(0);
+    }
+};
 UT_ADD_TEST_TO_GROUP(ResultsL1, UT_TESTS_L1)
 UT_ADD_TEST_TO_GROUP(ResultsL2, UT_TESTS_L2)
 UT_ADD_TEST_TO_GROUP(ResultsL3, UT_TESTS_L3)
 UT_ADD_TEST_TO_GROUP(ResultsSetup, UT_TESTS_L1)
+UT_ADD_TEST_TO_GROUP(ResultsCleanup, UT_TESTS_L1)
 #define RESULTS_TEST(suite, name) UT_ADD_TEST(suite, name)
 #endif
 
@@ -92,6 +109,11 @@ RESULTS_TEST(ResultsSetup, NeverRuns)
     UT_ASSERT_TRUE(1);
 }
 
+RESULTS_TEST(ResultsCleanup, PassesBeforeCleanup)
+{
+    UT_ASSERT_TRUE(1);
+}
+
 int main(int argc, char **argv)
 {
     UT_init(argc, argv);
@@ -109,6 +131,8 @@ int main(int argc, char **argv)
     UT_add_test(pSuite, "Disabled", ResultsL3_Disabled);
     pSuite = UT_add_suite_withGroupID("ResultsSetup", ResultsSetup_init, NULL, UT_TESTS_L1);
     UT_add_test(pSuite, "NeverRuns", ResultsSetup_NeverRuns);
+    pSuite = UT_add_suite_withGroupID("ResultsCleanup", NULL, ResultsCleanup_clean, UT_TESTS_L1);
+    UT_add_test(pSuite, "PassesBeforeCleanup", ResultsCleanup_PassesBeforeCleanup);
 #endif
 
     return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
