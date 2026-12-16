@@ -31,6 +31,10 @@
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
+#   - the exit code is nonzero when a test failed or errored, or the -r
+#     file couldn't be written, and 0 only on a clean run: -b, -a, -c,
+#     with and without a results file; a console session that only lists
+#     tests exits 0;
 #   - CUnit runs and reports more than 100 suites, every failed init and
 #     cleanup among them included;
 #   - a failed GoogleTest global Environment::SetUp() or TearDown() is a
@@ -130,7 +134,7 @@ for variant in C CPP; do
     # a later fflush succeeding) must fail the -r run and publish nothing.
     if [ -f "${SHIM}" ]; then
         werr="${OUT}/write-error-${lower}.yaml"
-        out=$(UT_STREAM_ERROR_PATH="${werr}." LD_PRELOAD="${SHIM}" "${pair}" -b -d 3 -r "${werr}" 2>&1); got=$?
+        out=$(UT_STREAM_ERROR_PATH="${werr}." LD_PRELOAD="${SHIM}" "${pair}" -b -d 1 -d 3 -r "${werr}" 2>&1); got=$?
         echo "${out}" >> "${run_log}"
         if ! grep -q "stream_error: error set on ${werr}\." <<< "${out}"; then
             fail "${variant}: write-error shim never reached the results stream"
@@ -139,6 +143,32 @@ for variant in C CPP; do
         else
             fail "${variant}: a failed earlier write: exit ${got}, file published or temp left"
         fi
+    fi
+
+    # Exit codes: nonzero when any test failed or errored (ResultsL1 fails,
+    # ResultsSetup errors, ResultsCleanup's cleanup fails), 0 only on a
+    # clean run (-d 1 -d 3 leaves only ResultsL2, which passes). Above, a
+    # write error on a clean run already had to exit nonzero.
+    expect_exit() {   # expected-exit description command...
+        local want=$1 what=$2 got
+        shift 2
+        "$@" >> "${run_log}" 2>&1; got=$?
+        if { [ "${want}" = 0 ] && [ "${got}" = 0 ]; } || { [ "${want}" != 0 ] && [ "${got}" != 0 ]; }; then
+            pass "${variant}: exit ${got} for ${what}"
+        else
+            fail "${variant}: exit ${got} for ${what}, expected ${want}"
+        fi
+    }
+    expect_exit 1 "-b with failures" "${pair}" -b -d 3 -r "${OUT}/exit-fail-${lower}.yaml"
+    expect_exit 0 "-b clean run" "${pair}" -b -d 1 -d 3 -r "${OUT}/exit-clean-${lower}.yaml"
+    expect_exit 1 "-b with failures, --no-results" "${pair}" -b -d 3 --no-results
+    expect_exit 1 "-a with failures" "${pair}" -a -d 3 -l "${OUT}/auto-${lower}" --no-results
+    expect_exit 0 "-a clean run" "${pair}" -a -d 1 -d 3 -l "${OUT}/auto-${lower}" --no-results
+    expect_exit 1 "-c run all" sh -c "printf 'R\nQ\n' | timeout 60 '${pair}' -c --no-results"
+    expect_exit 0 "-c list only" sh -c "printf 'L\nQ\n' | timeout 60 '${pair}' -c --no-results"
+    if [ "${variant}" = CPP ]; then
+        expect_exit 0 "-c ran only the passing suite" \
+            sh -c "printf 'S\n2\nR\nM\nQ\n' | timeout 60 '${pair}' -c --no-results"
     fi
 
     # ut-core's own suite, with -r added to its usual command line.

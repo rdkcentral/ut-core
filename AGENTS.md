@@ -95,7 +95,7 @@ typedef enum {
 |-----------|-------------|
 | `UT_status_t UT_init(int argc, char** argv)` | Initialize framework; parse CLI flags and start up the system. Must be called first from `main()`. Also prints the `UT CORE Version`. |
 | `void UT_exit(void)` | Release resources (closes the KVP profile via `ut_kvp_profile_close()`). Called automatically at the end of `UT_run_tests()` on the **success path** of both backends. Caveat (CUnit path): `UT_run_tests()` returns early on suite/test registration failure or a post-run CUnit error *without* reaching `UT_exit()` (`src/c_source/ut_cunit.c`), so a KVP profile opened via `-p` may remain open — call `UT_exit()` explicitly on those error returns. |
-| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` on success. Caveat (CUnit path): on suite/test **registration** failure (`gRegisterFailed`) it still returns `UT_STATUS_OK` as long as `CU_get_error()` is `CUE_SUCCESS` (`src/c_source/ut_cunit.c`) — a successful return does not by itself prove every suite/test registered, so check the logs/registration result too. |
+| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` only on a clean run, and `UT_STATUS_FAILURE` when any test failed or errored, a suite's init/cleanup (GoogleTest: suite or global set-up/tear-down) failed, a suite or test failed to register (CUnit; nothing runs then), or the `-r` results file couldn't be written. In console mode each test's latest run counts, as in the results file; a session that only lists tests passes. `main()` should return it as the exit code: `return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;`. |
 
 ---
 
@@ -459,8 +459,8 @@ int main(int argc, char** argv) {
     register_l1_tests();
     register_l2_tests();
 
-    UT_run_tests();
-    return 0;
+    /* Nonzero exit when any test failed or errored */
+    return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
 }
 ```
 

@@ -58,5 +58,10 @@ int main(int argc, char** argv)
     registerFailed |= test_test_example_l1_register();
     registerFailed |= test_test_example_l2_register();
 
-    UT_run_tests();
+    /* Nonzero exit when any test failed or errored, or a test failed to register */
+    if (UT_run_tests() != UT_STATUS_OK || registerFailed)
+    {
+        return 1;
+    }
+    return 0;
 }

@@ -106,8 +106,16 @@ void UT_exit(void);
  * @brief Runs all registered test cases.
  *
  * @returns Status of the test execution.
- * @retval UT_STATUS_OK - All tests passed.
- * @retval UT_STATUS_FAILURE - One or more tests failed.
+ * Return this from main() as the exit code: `return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;`
+ *
+ * @retval UT_STATUS_OK - Every test that ran passed (or was skipped), no suite
+ *         or global set-up or tear-down failed, and the results file, if
+ *         one was asked for with -r, was written.
+ * @retval UT_STATUS_FAILURE - A test failed or errored, a suite's init or
+ *         cleanup (GoogleTest: set-up or tear-down, suite or global) failed,
+ *         a suite or test failed to register, or the -r results file
+ *         couldn't be written. In console mode each test's latest run counts,
+ *         as in the results file; a session that ran no tests passes.
  */
 UT_status_t UT_run_tests();
 

@@ -155,16 +155,13 @@ UT_status_t UT_run_tests( void )
     CU_ErrorCode error;
     UT_status_t resultsStatus;
     
-    /* If any registration failed then stop here */
+    /* If any registration failed then stop here: no test ran, so the run failed */
     if ( gRegisterFailed != 0 )
     {
+        UT_LOG_ERROR( "%d suite or test registration(s) failed, so no tests were run", gRegisterFailed );
         CU_cleanup_registry();
-        error = CU_get_error();
-        if ( error != CUE_SUCCESS )
-        {
-            return UT_STATUS_FAILURE;
-        }
-        return UT_STATUS_OK;
+        releaseGroups();
+        return UT_STATUS_FAILURE;
     }
 
     if(gGroupFlag.group_flag_count)
@@ -580,7 +577,30 @@ static bool suiteInitFailed( const CU_pSuite pSuite )
 }
 
 /**
+ * @brief True when a test failed or could not run, or a suite's init or
+ * cleanup failed, in each test's and suite's latest run.
+ */
+static bool runFailed( void )
+{
+    if (gInitFailed.count > 0 || gCleanupFailed.count > 0 || gFailureLost)
+    {
+        return true;
+    }
+    for (int i = 0; i < gRecordCount; i++)
+    {
+        if (gRecords[i].ran && gRecords[i].status == UT_RESULT_FAILED)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * @brief Hand every registered test to the results writer, then release the records.
+ *
+ * Returns UT_STATUS_FAILURE when the run failed (see runFailed()) or the
+ * results file couldn't be written, so the binary exits nonzero.
  *
  * A test that ran reports what its handler recorded. A test that didn't run
  * is an error when its suite failed to initialise, otherwise skipped
@@ -591,6 +611,7 @@ static UT_status_t collectResults( void )
 {
     CU_pTestRegistry pRegistry = CU_get_registry();
     UT_status_t status = UT_STATUS_OK;
+    bool failed = runFailed();
 
     if (UT_results_enabled() && pRegistry != NULL)
     {
@@ -635,5 +656,5 @@ static UT_status_t collectResults( void )
     releaseSuiteList(&gInitFailed);
     releaseSuiteList(&gCleanupFailed);
     gFailureLost = false;
-    return status;
+    return failed ? UT_STATUS_FAILURE : status;
 }

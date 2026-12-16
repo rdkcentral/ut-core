@@ -200,11 +200,6 @@ static bool unit_test_ran_tests()
  */
 static void cacheRunResults()
 {
-    if (!UT_results_enabled())
-    {
-        return;
-    }
-
     /* Environments are set up and torn down on every invocation that ran a test: the latest outcome wins */
     if (unit_test_ran_tests())
     {
@@ -1519,9 +1514,23 @@ UT_status_t startup_system( void )
  */
 static UT_status_t collectResults()
 {
+    /* The run failed when any test's latest outcome failed or errored, or a
+     * suite or global set-up or tear-down failed: the exit code says so,
+     * results file or not. */
+    bool failed = !gTeardownCache.empty() || !gGlobalSetupCache.message.empty()
+                  || !gGlobalTeardownCache.message.empty();
+    for (const auto &entry : gResultCache)
+    {
+        failed = failed || entry.second.status == UT_RESULT_FAILED || entry.second.status == UT_RESULT_ERROR;
+    }
+
     if (!UT_results_enabled())
     {
-        return UT_STATUS_OK;
+        gResultCache.clear();
+        gTeardownCache.clear();
+        gGlobalSetupCache = UTSuiteSetupFailure();
+        gGlobalTeardownCache = UTSuiteSetupFailure();
+        return failed ? UT_STATUS_FAILURE : UT_STATUS_OK;
     }
 
     const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
@@ -1575,7 +1584,8 @@ static UT_status_t collectResults()
     gTeardownCache.clear();
     gGlobalSetupCache = UTSuiteSetupFailure();
     gGlobalTeardownCache = UTSuiteSetupFailure();
-    return UT_results_write();
+    UT_status_t written = UT_results_write();
+    return (failed || written != UT_STATUS_OK) ? UT_STATUS_FAILURE : UT_STATUS_OK;
 }
 
 UT_status_t UT_run_tests()

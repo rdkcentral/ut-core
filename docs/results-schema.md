@@ -87,7 +87,9 @@ A ut-core test binary always writes the file, in any mode: by default to `$XTS_R
 | `suites[].level` | The suite's `UT_groupID_t` |
 | `suites[].tests[].duration_s` | Measured per test, on both backends |
 
-In console mode the file holds each test's last run, written when the console exits. `-a` still writes JUnit XML under the same file names, and the CUnit XML now carries each test's measured time.
+In console mode the file holds each test's last run, written when the console exits.
+
+The binary's exit code (from `UT_run_tests()`, which `main()` returns) is 0 only on a clean run, in every mode, with or without a results file. It is nonzero when any entry in the file is `failed` or `error` (including `Suite cleanup`, `Global setup` and `Global teardown`), when a suite or test failed to register, or when a `-r` file couldn't be written. In console mode it follows each test's latest run, as the file does; a session that ran no tests exits 0. `-a` still writes JUnit XML under the same file names, and the CUnit XML now carries each test's measured time.
 
 ## Examples
 
