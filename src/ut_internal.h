@@ -133,6 +133,10 @@ typedef enum
 /** Name of the extra error entry added to a suite whose cleanup failed. */
 #define UT_RESULTS_SUITE_CLEANUP "Suite cleanup"
 
+/** Suite and entry names for a failed global tear-down (GoogleTest Environment::TearDown()). */
+#define UT_RESULTS_GLOBAL_SUITE "Global"
+#define UT_RESULTS_GLOBAL_TEARDOWN "Global teardown"
+
 /**
  * @brief Sets the common results file to write (-r / --results).
  *

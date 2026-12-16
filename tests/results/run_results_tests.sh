@@ -31,6 +31,8 @@
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
+#   - a failed GoogleTest global Environment::TearDown() is a
+#     "Global/Global teardown" error;
 #   - ut-test, ut-core's own suite, writes a valid file with its usual totals;
 #   - old command lines without -r (-a, -t, -l, -p, -d, -e) still work and
 #     write the results file by default beside the log, or in $XTS_RUN_DIR;
@@ -194,6 +196,27 @@ for variant in C CPP; do
     "${pair}" -b -d 1 -d 3 -r "${OUT}/disabled-${lower}.yaml" >> "${run_log}" 2>&1
     expect_totals "${OUT}/disabled-${lower}.yaml" 1 0 6 0 \
         && pass "${variant}: -d 1 -d 3 runs only group 2" || fail "${variant}: -d 1 -d 3"
+
+    # A global environment whose TearDown() fails after every suite (GoogleTest
+    # only; CUnit has no global hook) adds a "Global teardown" error.
+    if [ "${variant}" = CPP ]; then
+        RESULTS_GLOBAL_TEARDOWN_FAILS=1 "${pair}" -b -d 3 -r "${OUT}/global-${lower}.yaml" >> "${run_log}" 2>&1
+        if expect_totals "${OUT}/global-${lower}.yaml" 3 2 1 3 && python3 - "${OUT}/global-${lower}.yaml" <<'PY'
+import sys, yaml
+suites = yaml.safe_load(open(sys.argv[1]))["suites"]
+last = suites[-1]
+test = last["tests"][0] if last["tests"] else {}
+if not (last["name"] == "Global" and len(last["tests"]) == 1 and test.get("name") == "Global teardown"
+        and test.get("status") == "error" and "Environment::TearDown() failed" in test.get("message", "")
+        and ".c:" in test.get("location", "")):
+    sys.exit(f"last suite {last}")
+PY
+        then
+            pass "CPP: failed global Environment::TearDown() is a Global teardown error"
+        else
+            fail "CPP: failed global Environment::TearDown() missing from the results"
+        fi
+    fi
 
     # Console mode: run suite 1 (ResultsL1), then suite 2 (ResultsL2), then
     # quit. Both suites' outcomes must be in the file, not just the last.

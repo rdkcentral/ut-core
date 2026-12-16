@@ -84,6 +84,10 @@ static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteSetupFailures;
 static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteTeardownFailures;
 /*!< TearDownTestSuite() failure from each suite's last run, for the results file */
 static std::map<std::string, UTSuiteSetupFailure> gTeardownCache;
+/*!< Failure in a global Environment::TearDown() in the current GoogleTest invocation */
+static UTSuiteSetupFailure gGlobalTeardownFailure;
+/*!< The last invocation's global tear-down failure, for the results file */
+static UTSuiteSetupFailure gGlobalTeardownCache;
 
 /**
  * @brief Records failures raised in SetUpTestSuite() and TearDownTestSuite().
@@ -93,7 +97,8 @@ static std::map<std::string, UTSuiteSetupFailure> gTeardownCache;
  * suite look skipped, and a failed tear-down would leave only passes. A
  * failure reported after a suite starts and before its first test starts
  * came from SetUpTestSuite(); one after its last test ends and before the
- * suite ends came from TearDownTestSuite().
+ * suite ends came from TearDownTestSuite(). One while the environments are
+ * torn down came from a global Environment::TearDown(), after every suite.
  */
 class UTSuiteSetupListener : public ::testing::EmptyTestEventListener
 {
@@ -102,6 +107,17 @@ public:
     {
         gSuiteSetupFailures.clear();
         gSuiteTeardownFailures.clear();
+        gGlobalTeardownFailure = UTSuiteSetupFailure();
+    }
+
+    void OnEnvironmentsTearDownStart(const ::testing::UnitTest & /*unit_test*/) override
+    {
+        mPhase = Phase::GlobalTearDown;
+    }
+
+    void OnEnvironmentsTearDownEnd(const ::testing::UnitTest & /*unit_test*/) override
+    {
+        mPhase = Phase::None;
     }
 
     void OnTestSuiteStart(const ::testing::TestSuite &test_suite) override
@@ -127,11 +143,13 @@ public:
 
     void OnTestPartResult(const ::testing::TestPartResult &part) override
     {
-        if (!part.failed() || (mPhase != Phase::SetUp && mPhase != Phase::AfterTest))
+        if (!part.failed() || (mPhase != Phase::SetUp && mPhase != Phase::AfterTest
+                               && mPhase != Phase::GlobalTearDown))
         {
             return;
         }
-        UTSuiteSetupFailure &failure = (mPhase == Phase::SetUp) ? gSuiteSetupFailures[mSuite]
+        UTSuiteSetupFailure &failure = (mPhase == Phase::GlobalTearDown) ? gGlobalTeardownFailure
+                                     : (mPhase == Phase::SetUp) ? gSuiteSetupFailures[mSuite]
                                                                 : gSuiteTeardownFailures[mSuite];
         if (!failure.message.empty())
         {
@@ -145,10 +163,16 @@ public:
     }
 
 private:
-    enum class Phase { None, SetUp, InTest, AfterTest };
+    enum class Phase { None, SetUp, InTest, AfterTest, GlobalTearDown };
     std::string mSuite;
     Phase mPhase = Phase::None;
 };
+
+/** @brief True when the last GoogleTest invocation ran at least one test (so its environments ran). */
+static bool unit_test_ran_tests()
+{
+    return ::testing::UnitTest::GetInstance()->test_to_run_count() > 0;
+}
 
 /**
  * @brief Keeps the outcome of each test the last GoogleTest invocation ran.
@@ -162,6 +186,12 @@ static void cacheRunResults()
     if (!UT_results_enabled())
     {
         return;
+    }
+
+    /* Environments are torn down on every invocation that ran a test: the latest outcome wins */
+    if (unit_test_ran_tests())
+    {
+        gGlobalTeardownCache = gGlobalTeardownFailure;
     }
 
     const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
@@ -1463,7 +1493,9 @@ UT_status_t startup_system( void )
  * console mode) is skipped, as is one that called UT_IGNORE_TEST(). A test
  * whose suite's SetUpTestSuite() failed is an error. A suite whose
  * TearDownTestSuite() failed gets one more entry, "Suite cleanup", as an
- * error, matching a failed CUnit suite cleanup. Failure text is one
+ * error, matching a failed CUnit suite cleanup. A failed global
+ * Environment::TearDown() adds a suite "Global" holding one error entry,
+ * "Global teardown". Failure text is one
  * line per failed assertion; the location is the first one's file:line.
  */
 static UT_status_t collectResults()
@@ -1504,8 +1536,16 @@ static UT_status_t collectResults()
                                 message.c_str(), teardown->second.location.c_str());
         }
     }
+    if (!gGlobalTeardownCache.message.empty())
+    {
+        std::string message = "Environment::TearDown() failed: " + gGlobalTeardownCache.message;
+        UT_results_add_suite(UT_RESULTS_GLOBAL_SUITE, UT_TESTS_UNKNOWN);
+        UT_results_add_test(UT_RESULTS_GLOBAL_TEARDOWN, UT_RESULT_ERROR, 0.0,
+                            message.c_str(), gGlobalTeardownCache.location.c_str());
+    }
     gResultCache.clear();
     gTeardownCache.clear();
+    gGlobalTeardownCache = UTSuiteSetupFailure();
     return UT_results_write();
 }
 

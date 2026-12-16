@@ -29,6 +29,7 @@
  * adds a "Suite cleanup" error. run_results_tests.sh builds and runs both.
  */
 
+#include <stdlib.h>
 #include <unistd.h>
 #include <ut.h>
 
@@ -64,6 +65,17 @@ class ResultsCleanup : public UTCore
 public:
     /* The suite cleanup fails after its test passed. */
     static void TearDownTestSuite()
+    {
+        UT_ASSERT_TRUE_FATAL(0);
+    }
+};
+/* With RESULTS_GLOBAL_TEARDOWN_FAILS set, a global environment whose
+ * tear-down fails after every suite has run (GoogleTest only: CUnit has no
+ * global set-up or tear-down). */
+class ResultsGlobal : public ::testing::Environment
+{
+public:
+    void TearDown() override
     {
         UT_ASSERT_TRUE_FATAL(0);
     }
@@ -133,6 +145,11 @@ int main(int argc, char **argv)
     UT_add_test(pSuite, "NeverRuns", ResultsSetup_NeverRuns);
     pSuite = UT_add_suite_withGroupID("ResultsCleanup", NULL, ResultsCleanup_clean, UT_TESTS_L1);
     UT_add_test(pSuite, "PassesBeforeCleanup", ResultsCleanup_PassesBeforeCleanup);
+#else
+    if (getenv("RESULTS_GLOBAL_TEARDOWN_FAILS") != NULL)
+    {
+        ::testing::AddGlobalTestEnvironment(new ResultsGlobal);
+    }
 #endif
 
     return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
