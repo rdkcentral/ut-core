@@ -39,6 +39,14 @@
 #include <ut_mock.h>
 
 #include "mock_example/mock_example_hal.h"
+#include <stdint.h>
+
+/* A 64-bit argument, to show expectations compare at the argument's own
+ * width: 0x100000001 must not pass for 1. */
+void exampleSeek(uint64_t offset);
+UT_MOCK_DECLARE_VOID_FUNC(exampleSeek, uint64_t);
+UT_MOCK_DEFINE_VOID_FUNC(exampleSeek, uint64_t);
+#define WIDE_OFFSET 0x100000001ULL
 
 /* ---- Dependencies faked in this file only ------------------------------ */
 
@@ -211,7 +219,29 @@ static void test_mock_oldHalIsRefused(void)
     UT_MOCK_EXPECT_ARG_STRING_EQUAL(exampleLog_event, 0, "version too old");
 }
 
+static void test_mock_wideArgumentMatches(void)
+{
+    UT_MOCK_RESET(exampleSeek);
+    exampleSeek(WIDE_OFFSET);
+    UT_MOCK_EXPECT_ARG_EQUAL(exampleSeek, 0, WIDE_OFFSET);
+    UT_MOCK_EXPECT_NTH_ARG_EQUAL(exampleSeek, 0, 0, WIDE_OFFSET);
+}
+
 /* ---- Tests that must fail: one unmet expectation each ------------------ */
+
+static void test_mock_unmet_wideArgNarrowed(void)
+{
+    UT_MOCK_RESET(exampleSeek);
+    exampleSeek(WIDE_OFFSET);
+    UT_MOCK_EXPECT_ARG_EQUAL(exampleSeek, 0, 1);
+}
+
+static void test_mock_unmet_wideNthArgNarrowed(void)
+{
+    UT_MOCK_RESET(exampleSeek);
+    exampleSeek(WIDE_OFFSET);
+    UT_MOCK_EXPECT_NTH_ARG_EQUAL(exampleSeek, 0, 0, 1);
+}
 
 static void test_mock_unmet_callCount(void)
 {
@@ -331,6 +361,7 @@ void register_mock_functions(void)
     UT_add_test(pSuite, "open failure stops early", test_mock_openFailureStopsEarly);
     UT_add_test(pSuite, "read failure closes handle", test_mock_readFailureClosesHandle);
     UT_add_test(pSuite, "old HAL is refused", test_mock_oldHalIsRefused);
+    UT_add_test(pSuite, "64-bit argument matches at full width", test_mock_wideArgumentMatches);
 
     if (getenv("UT_MOCK_EXAMPLE_UNMET") == NULL)
     {
@@ -355,4 +386,6 @@ void register_mock_functions(void)
     UT_add_test(pSuite, "unmet arg string, fake never called", test_mock_unmet_argStringNeverCalled);
     UT_add_test(pSuite, "unmet arg string, argument NULL", test_mock_unmet_argStringNull);
     UT_add_test(pSuite, "unmet call order, call never happened", test_mock_unmet_callOrderNeverHappened);
+    UT_add_test(pSuite, "unmet 64-bit arg not cut to int", test_mock_unmet_wideArgNarrowed);
+    UT_add_test(pSuite, "unmet 64-bit nth arg not cut to int", test_mock_unmet_wideNthArgNarrowed);
 }

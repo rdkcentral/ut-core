@@ -29,7 +29,7 @@
 
 cd "$(dirname "$0")"
 
-EXPECTED_UNMET=14
+EXPECTED_UNMET=16
 failures=0
 
 check() {
@@ -91,8 +91,8 @@ check "automated run wrote a results file" test -n "${RESULTS}"
 if [ -n "${RESULTS}" ]; then
     check "results file: all ${EXPECTED_UNMET} unmet tests failed" \
         test "$(xml_failures "${RESULTS}" "[L1 ut-core FFF mock unmet]")" -eq "${EXPECTED_UNMET}"
-    check "results file: 4 passing mock tests, none failed" \
-        test "$(xml_testcases "${RESULTS}" "[L1 ut-core FFF mock]")" -eq 4 -a \
+    check "results file: 5 passing mock tests, none failed" \
+        test "$(xml_testcases "${RESULTS}" "[L1 ut-core FFF mock]")" -eq 5 -a \
              "$(xml_failures "${RESULTS}" "[L1 ut-core FFF mock]")" -eq 0
     check "results file: no failures outside the unmet suite" \
         test "$(grep -c '<failure ' "${RESULTS}")" -eq "${EXPECTED_UNMET}"

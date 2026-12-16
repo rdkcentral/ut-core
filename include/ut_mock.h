@@ -249,7 +249,8 @@
 
 /**
  * @brief Expects argument @p n of the most recent call to equal the integer
- * @p expected. Fails if the fake was never called.
+ * @p expected, compared at the argument's own width (a uint64_t is not
+ * cut to int first). Fails if the fake was never called.
  */
 #define UT_MOCK_EXPECT_ARG_EQUAL(name, n, expected)                        \
     do                                                                     \
@@ -260,7 +261,7 @@
         }                                                                  \
         else                                                               \
         {                                                                  \
-            UT_ASSERT_EQUAL(UT_MOCK_ARG(name, n), (expected));             \
+            UT_ASSERT_TRUE(UT_MOCK_ARG(name, n) == (expected));            \
         }                                                                  \
     } while (0)
 
@@ -319,7 +320,7 @@
         }                                                                             \
         else                                                                          \
         {                                                                             \
-            UT_ASSERT_EQUAL(UT_MOCK_ARG_HISTORY(name, n, call), (expected));          \
+            UT_ASSERT_TRUE(UT_MOCK_ARG_HISTORY(name, n, call) == (expected));         \
         }                                                                             \
     } while (0)
 
