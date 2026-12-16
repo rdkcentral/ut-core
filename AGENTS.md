@@ -6,7 +6,7 @@
 
 ## 0. Agent skills
 
-The core agent skills for RDK work are listed in [skills/README.md](skills/README.md) and installed with `xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core` then `xts core skills install`. Test changes to `skills/core.xts` with `xts ut-core test skills` (needs Docker).
+The core agent skills for RDK work are listed in [skills/README.md](skills/README.md) and installed with `xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core` then `xts core skills install`. Test changes to `skills/core.xts` with `xts ut-core test hosts` (needs Docker).
 
 ## 1. Purpose
 

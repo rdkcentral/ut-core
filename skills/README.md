@@ -40,4 +40,4 @@ When it merges, everyone with the alias sees the new skill in `xts core check`, 
 
 ## Testing
 
-`xts ut-core test skills` runs [tests/skills/test-core-forgejo.sh](../tests/skills/test-core-forgejo.sh): a throwaway Forgejo in Docker, with every link form, private access, `status`, `check` and `update`. The server is removed when the run ends. Run it when `core.xts` changes; it needs Docker and takes about 20 seconds.
+`xts ut-core test hosts` runs [tests/skills/test-core-forgejo.sh](../tests/skills/test-core-forgejo.sh): a throwaway Forgejo in Docker, with every link form, private access, `status`, `check` and `update`. The server is removed when the run ends. Run it when `core.xts` changes; it needs Docker and takes about 20 seconds.
