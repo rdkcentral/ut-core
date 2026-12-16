@@ -24,7 +24,8 @@
  * a fake, program what the fake returns or does, and then check how it was
  * called. Every check fails through the ut-core CUnit assertions
  * (UT_ASSERT_*), never through a second framework, so an unmet expectation
- * is recorded as a CUnit failure and fails the run.
+ * fails its test like any other CUnit assertion, and is reported in the log
+ * and the results file.
  *
  * FFF is fetched at a pinned version by build.sh (framework/fff/fff.h).
  * Include this header explicitly; ut.h does not pull it in, so projects that

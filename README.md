@@ -216,7 +216,7 @@ void test_open(void)
 }
 ```
 
-FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail through CUnit like any `UT_ASSERT_*`, and a failed test makes `UT_run_tests()` return `UT_STATUS_FAILURE`. `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
+FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail the test through CUnit like any `UT_ASSERT_*`, and the failure is reported in the log and the results file. A run that completes still exits 0, so runners go on to the next suite. `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
 
 CMock was considered and not chosen: it needs Ruby and reports through Unity, so its mocks would need rerouting through CUnit. FFF is one header, needs no code generator at build time, and leaves the reporting to CUnit.
 
@@ -540,7 +540,7 @@ make
 ./bin/ut-tests -b
 ``````
 
-To check the FFF mocking example, including that unmet expectations fail the run, and the fake generator:
+To check the FFF mocking example (including that unmet expectations are reported as failed tests) and the fake generator:
 
 ```bash
 ./tests/build/bin/test_ut_mock.sh

@@ -95,7 +95,7 @@ typedef enum {
 |-----------|-------------|
 | `UT_status_t UT_init(int argc, char** argv)` | Initialize framework; parse CLI flags and start up the system. Must be called first from `main()`. Also prints the `UT CORE Version`. |
 | `void UT_exit(void)` | Release resources (closes the KVP profile via `ut_kvp_profile_close()`). Called automatically at the end of `UT_run_tests()` on the **success path** of both backends. Caveat (CUnit path): `UT_run_tests()` returns early on suite/test registration failure or a post-run CUnit error *without* reaching `UT_exit()` (`src/c_source/ut_cunit.c`), so a KVP profile opened via `-p` may remain open — call `UT_exit()` explicitly on those error returns. |
-| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` on success. CUnit path: returns `UT_STATUS_FAILURE` when any test failed (including an unmet `UT_MOCK_EXPECT_*`), so `main()` can `return UT_run_tests() == UT_STATUS_OK ? 0 : 1;`. The C++ path still returns `UT_STATUS_OK` after failed tests. Caveat (CUnit path): on suite/test **registration** failure (`gRegisterFailed`) it still returns `UT_STATUS_OK` as long as `CU_get_error()` is `CUE_SUCCESS` (`src/c_source/ut_cunit.c`) — a successful return does not by itself prove every suite/test registered, so check the logs/registration result too. |
+| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` when the run completed, even if tests failed (by design: pass/fail is read from the log and the results file, so runners such as ut-raft go on to the next suite). Caveat (CUnit path): on suite/test **registration** failure (`gRegisterFailed`) it still returns `UT_STATUS_OK` as long as `CU_get_error()` is `CUE_SUCCESS` (`src/c_source/ut_cunit.c`) — a successful return does not by itself prove every suite/test registered, so check the logs/registration result too. |
 
 ---
 
@@ -183,7 +183,7 @@ All `_FATAL` macros record failure and **abort the current test**.
 | `UT_MOCK_EXPECT_ARG_EQUAL/ARG_PTR_EQUAL/ARG_STRING_EQUAL(name, n, v)`, `UT_MOCK_EXPECT_NTH_ARG_EQUAL(name, call, n, v)` | Argument expectations (last call / a given call) |
 | `UT_MOCK_EXPECT_CALL_ORDER(index, name)` | `name` was call `index` across all fakes |
 
-**Autogeneration.** `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` emits `mock_<header>.h` (one `UT_MOCK_DECLARE_*` per function) and `mock_<header>.c` (definitions plus `mock_<header>_reset_all()`). It skips, with a warning, static/inline, variadic, array-parameter and function-pointer declarations. Worked example: `tests/src/c_source/ut_test_mock.c` (fakes generated from `mock_example/example_hal.h`); `tests/src/test_ut_mock.sh` checks that met expectations pass and unmet ones fail the run (`UT_MOCK_EXAMPLE_UNMET=1` registers the failing suite); `scripts/test_autogenerate_fff.sh` checks the generator. **Why FFF, not CMock:** CMock needs Ruby and reports through Unity; FFF is one header and leaves reporting to CUnit.
+**Autogeneration.** `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` emits `mock_<header>.h` (one `UT_MOCK_DECLARE_*` per function) and `mock_<header>.c` (definitions plus `mock_<header>_reset_all()`). It skips, with a warning, static/inline, variadic, array-parameter and function-pointer declarations. Worked example: `tests/src/c_source/ut_test_mock.c` (fakes generated from `mock_example/example_hal.h`); `tests/src/test_ut_mock.sh` checks that met expectations pass, and that each unmet one is reported as a failed test in the log and the JUnit XML while the completed run still exits 0 (`UT_MOCK_EXAMPLE_UNMET=1` registers the failing suite); `scripts/test_autogenerate_fff.sh` checks the generator. **Why FFF, not CMock:** CMock needs Ruby and reports through Unity; FFF is one header and leaves reporting to CUnit.
 
 ---
 
@@ -262,7 +262,7 @@ Non-`_FATAL` use GTest `EXPECT_*` (continue on failure).
 
 ### Mocking macros (C++ path -- GoogleMock backend)
 
-`ut_gmock.h` wraps GoogleMock so C++ tests can mock an interface under test using `UT_`-prefixed macros, without including `<gmock/gmock.h>` directly. It is pulled in automatically by `ut.h` on the C++ path. Mock verification is active because the test runner calls `::testing::InitGoogleMock` — an unmet `UT_MOCK_EXPECT_CALL` fails the run.
+`ut_gmock.h` wraps GoogleMock so C++ tests can mock an interface under test using `UT_`-prefixed macros, without including `<gmock/gmock.h>` directly. It is pulled in automatically by `ut.h` on the C++ path. Mock verification is active because the test runner calls `::testing::InitGoogleMock` — an unmet `UT_MOCK_EXPECT_CALL` fails its test.
 
 | Macro | Maps to | Purpose |
 |---|---|---|
