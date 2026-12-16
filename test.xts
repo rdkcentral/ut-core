@@ -1,0 +1,18 @@
+# Test suites for ut-core, run through xts:
+#   xts alias add ./test.xts --name ut-core
+#   xts ut-core test list
+test:
+  description: ut-core test suites
+  skills:
+    description: "L3: the core skills card against a throwaway Forgejo in Docker (needs Docker)"
+    level: L3
+    covers: skills/core.xts tests/skills/test-core-forgejo.sh
+    serial: true
+    command: |
+      log="${XTS_RUN_DIR:-$(mktemp -d)}/skills.log"
+      tests/skills/test-core-forgejo.sh skills/core.xts > "$log" 2>&1
+      grep -v '^PASS' "$log"
+      echo "log: $log"
+  list:
+    description: "List every suite with its level and covers"
+    command: grep -E '^  [a-z0-9_-]+:$|^    (level|covers):' test.xts

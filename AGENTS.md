@@ -4,6 +4,10 @@
 > An AI reading ONLY this file should be able to write correct test code,
 > integrate a new project, and understand all build/config options.
 
+## 0. Agent skills
+
+The core agent skills for RDK work are listed in [skills/README.md](skills/README.md) and installed with `xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core` then `xts core skills install`. Test changes to `skills/core.xts` with `xts ut-core test skills` (needs Docker).
+
 ## 1. Purpose
 
 ut-core is the standard unit-testing core framework for RDK C/C++ components. Its primary current use is testing HAL (Hardware Abstraction Layer) implementations. It provides:

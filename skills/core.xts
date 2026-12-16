@@ -1,0 +1,306 @@
+# If not stated otherwise in this file or this component's LICENSE file the
+# following copyright and licenses apply:
+#
+# Copyright 2026 RDK Management
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Core agent skills for RDK work: the things every RDK engineer's agent
+# should know. The list below is one line per skill: its name and a
+# link to where it comes from, on GitHub, GitLab, or Forgejo or Gitea:
+#   a branch or tag   https://github.com/<owner>/<repo>/tree/<ref>[/<folder>]
+#                     https://<host>/<group>/.../<project>/-/tree/<ref>[/<folder>]
+#                     https://<host>/<owner>/<repo>/src/branch/<ref>[/<folder>]
+#                     https://<host>/<owner>/<repo>/src/tag/<ref>[/<folder>]
+#   a pull request    https://github.com/<owner>/<repo>/pull/<n>
+#                     https://<host>/<group>/.../<project>/-/merge_requests/<n>
+#                     https://<host>/<owner>/<repo>/pulls/<n>
+#   the repo          https://<host>/<owner>/<repo>  (its default branch)
+# The skill's folder is skills/<name> unless the link names another.
+# Code is fetched with git, so private repos work with the access git
+# already has (credential helpers, url.insteadOf rewrites, SSH keys); a
+# web link that needs a login over https is tried over SSH as well.
+# A PR link pulls the PR's code, so a skill can be tried before it merges;
+# point the line at develop once the PR has merged.
+#   xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core
+#   xts core skills install                  # every skill, from its link
+#   xts core skills install xts@2.1.0        # one skill, at another branch or tag
+#   xts core skills install ut-raft@pull/70  # one skill, from a PR
+#   xts core skills status                   # which are ok, moved or missing
+#   xts core skills update                   # update what has moved or is missing
+#   xts core skills use xts ~/my-skills/xts  # use your own copy instead
+#   xts core skills use ut-raft off          # skip a core skill
+#   xts core skills reset xts                # back to the published one
+# Your choices go in ~/.config/xts/core-skills.list, one "name link-or-dir"
+# (or "name off") per line; a line there wins over the list below, and a
+# new name there adds a skill of your own. A skill folder that xts did not
+# install (no .source file in it) is never overwritten.
+# Installs into ~/.agents/skills, and into an AI CLI tool's own skills
+# folder where one is set up. Each copy records the commit it came from,
+# so xts can tell when its branch or PR moves: xts runs `check` once a day.
+
+x-lib: &lib |
+  mkdir -p "${TMPDIR:-/tmp}" && cat > "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh" <<'LIB'
+  # never stop to ask for a password: a repo git cannot reach is reported
+  export GIT_TERMINAL_PROMPT=0
+  published() { grep -v '^#' <<'LIST' | grep .
+  # name     where it comes from
+  xts        https://github.com/rdkcentral/xts_core/tree/develop/skills/xts
+  ut-raft    https://github.com/rdkcentral/ut-raft/pull/70
+  LIST
+  }
+  # the user own choices: "name link-or-dir" or "name off"
+  ovfile() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/xts/core-skills.list"; }
+  overrides() { [ -f "$(ovfile)" ] && grep -v '^[[:space:]]*#' "$(ovfile)" | grep . ; true; }
+  # the published list with the user choices laid over it
+  list() {
+    { published | sed 's/^/p /'; overrides | sed 's/^/u /'; } | awk '
+      { n=$2; v[n]=$3; if (!(n in seen)) { seen[n]=1; order[++c]=n } }
+      END { for (i=1; i<=c; i++) { n=order[i]; if (v[n] != "off") printf "%-10s %s\n", n, v[n] } }'
+  }
+  targets() {
+    echo "$HOME/.agents/skills"
+    [ -d "$HOME/.claude" ] && echo "$HOME/.claude/skills"
+    true
+  }
+  # a ref as git names it: pull/70 -> refs/pull/70/head,
+  # mr/5 -> refs/merge-requests/5/head (GitLab); others unchanged
+  gitref() {
+    case "$1" in
+      pull/*) echo "refs/pull/${1#pull/}/head";;
+      mr/*) echo "refs/merge-requests/${1#mr/}/head";;
+      *) echo "$1";;
+    esac
+  }
+  # name + link -> "repo ref folder"; ref is a branch, tag, pull/<n> or HEAD
+  # repo is the clone URL, https://<host>/<owner>/<repo>, or "local"
+  where() {
+    case "$2" in /*) echo "local $2 ."; return;; esac
+    name=$1; u=${2%/}; scheme=${u%%://*}; host=$(echo "$u" | cut -d/ -f3); p=${u#$scheme://$host/}
+    # GitLab puts /-/ between a project (in nested groups) and the rest
+    case "$p" in
+      */-/*) proj=${p%%/-/*}; rest=${p#*/-/};;
+      *) proj=$(echo "$p" | cut -d/ -f1-2); rest=$(echo "$p" | cut -s -d/ -f3-)
+         # anything else after owner/repo is a GitLab project in nested groups
+         case "$rest" in ""|tree/*|pull/*|pulls/*|src/*) ;; *) proj=$p; rest="";; esac;;
+    esac
+    repo="$scheme://$host/$proj"; repo=${repo%.git}
+    # a private repo may be reachable only over SSH (git@host:owner/repo),
+    # which the git and SSH config of the user then take care of
+    if ! git ls-remote "$repo" HEAD >/dev/null 2>&1; then
+      ssh="git@${host%%:*}:${proj%.git}.git"
+      # never wait at an SSH prompt; keep any SSH command the user set
+      if [ -z "$(git config core.sshCommand)" ] && [ -z "${GIT_SSH_COMMAND:-}" ]; then
+        GIT_SSH_COMMAND="ssh -o BatchMode=yes" git ls-remote "$ssh" HEAD >/dev/null 2>&1 && repo=$ssh
+      else
+        git ls-remote "$ssh" HEAD >/dev/null 2>&1 && repo=$ssh
+      fi
+    fi
+    case "$rest" in
+      "") echo "$repo HEAD skills/$name";;
+      merge_requests/*) echo "$repo mr/$(echo "$rest" | cut -d/ -f2) skills/$name";;
+      pull/*|pulls/*) echo "$repo pull/$(echo "$rest" | cut -d/ -f2) skills/$name";;
+      tree/*|src/branch/*|src/tag/*)
+        # a branch can hold slashes (feature/x): take the longest leading
+        # part of the path that the repo has as a branch or tag
+        segs=${rest#tree/}; segs=${segs#src/branch/}; segs=${segs#src/tag/}; s=$segs
+        while :; do
+          if [ -n "$(git ls-remote "$repo" "refs/heads/$s" "refs/tags/$s" 2>/dev/null)" ]; then
+            f=${segs#"$s"}; f=${f#/}; echo "$repo $s ${f:-skills/$name}"; return
+          fi
+          case "$s" in */*) s=${s%/*};; *) break;; esac
+        done
+        echo "$repo $segs skills/$name";;
+      *) echo "$repo ? skills/$name";;
+    esac
+  }
+  # every skill as "name repo ref folder link"
+  skills() {
+    list | while read -r name link; do echo "$name $(where "$name" "$link") $link"; done
+  }
+  # commit a ref points at now; empty when unreachable
+  remote() {
+    # a local folder: a fingerprint of its files, so edits count as moves
+    [ "$1" = local ] && { [ -f "$2/SKILL.md" ] && (cd "$2" && find . -type f ! -name .source | LC_ALL=C sort | xargs sha1sum) | sha1sum | cut -c1-40; return; }
+    r=$(gitref "$2")
+    case "$r" in
+      refs/*|HEAD) git ls-remote "$1" "$r" 2>/dev/null | awk 'NR==1{print $1}';;
+      *) git ls-remote "$1" "refs/tags/$r" "refs/tags/$r^{}" "refs/heads/$r" 2>/dev/null \
+           | awk '/\^\{\}$/{t=$1} NR==1{f=$1} END{print (t?t:f)}';;
+    esac
+  }
+  # one word for a skill: ok, moved, missing, unreachable or not-installed
+  state() {
+    name=$1 repo=$2 ref=$3; copies=""; gap=""
+    for t in $(targets); do
+      [ -d "$t/$name" ] && [ ! -f "$t/$name/.source" ] && { echo "yours, left alone"; return; }
+      if [ -f "$t/$name/.source" ]; then copies="$copies $(awk '{print $2"@"$4}' "$t/$name/.source")"; else gap="$gap $t"; fi
+    done
+    [ -z "$copies" ] && { echo not-installed; return; }
+    [ -n "$gap" ] && { echo "missing from$gap"; return; }
+    now=""
+    for c in $copies; do
+      [ "${c%%@*}" != "$ref" ] && { echo "moved ${c%%@*} -> $ref"; return; }
+      [ -n "$now" ] || now=$(remote "$repo" "$ref")
+      [ -z "$now" ] && { echo unreachable; return; }
+      [ "${c#*@}" != "$now" ] && { echo "moved $(printf %.7s "${c#*@}") -> $(printf %.7s "$now")"; return; }
+    done
+    echo ok
+  }
+  install() {
+    name=$1 repo=$2 ref=$3 path=$4
+    sha=$(remote "$repo" "$ref")
+    [ -n "$sha" ] || { echo "$name: cannot reach $repo $ref" >&2; return 1; }
+    tmp=$(mktemp -d)
+    if [ "$repo" = local ]; then
+      mkdir -p "$tmp/x" && cp -R "$ref" "$tmp/x/skill" && path=skill
+    else
+      # fetch just that ref with git, so any host and its access work
+      git init -q "$tmp/x" && git -C "$tmp/x" fetch -q --depth 1 "$repo" "$(gitref "$ref")" \
+        && git -C "$tmp/x" checkout -q FETCH_HEAD \
+        && sha=$(git -C "$tmp/x" rev-parse FETCH_HEAD^{commit}) \
+        || { echo "$name: cannot fetch $repo $ref" >&2; rm -rf "$tmp"; return 1; }
+    fi
+    [ -f "$tmp"/*/"$path/SKILL.md" ] || { echo "no SKILL.md at $repo $ref $path" >&2; rm -rf "$tmp"; return 1; }
+    for t in $(targets); do
+      if [ -d "$t/$name" ] && [ ! -f "$t/$name/.source" ]; then
+        echo "$name: $t/$name was not installed by xts, left alone" >&2; continue
+      fi
+      rm -rf "$t/$name"; mkdir -p "$t"; cp -R "$tmp"/*/"$path" "$t/$name"
+      rm -f "$t/$name/.source"; echo "$repo $ref $path $sha" > "$t/$name/.source"
+    done
+    # an earlier version also copied into ~/.copilot/skills; ~/.agents/skills covers it
+    [ -f "$HOME/.copilot/skills/$name/.source" ] && rm -rf "$HOME/.copilot/skills/$name"
+    rm -rf "$tmp"
+    echo "installed $name from $repo $ref ($(printf %.7s "$sha"))"
+  }
+  LIB
+
+check:
+  description: Print each core skill that needs updating; nothing when all are current
+  command:
+    - *lib
+    - |
+      . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+      states=$(skills | while read -r name repo ref path link; do echo "$name $(state "$name" "$repo" "$ref")"; done)
+      # a skill new to the list counts only once you use the core skills at all
+      opted=$(echo "$states" | grep -v ' not-installed$' || true)
+      echo "$states" | while read -r name s; do
+        case "$s" in
+          moved*|missing*) echo "$name: $s. Run: xts core skills update";;
+          not-installed) [ -n "$opted" ] && echo "$name: new core skill. Run: xts core skills update";;
+        esac
+      done; true
+
+skills:
+  description: Core agent skills from the projects that own them
+  list:
+    description: The skills on offer, with the link each installs from
+    command:
+      - *lib
+      - . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh" && list
+  status:
+    description: Each skill and whether it is ok, moved, missing or unreachable
+    command:
+      - *lib
+      - |
+        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        skills | while read -r name repo ref path link; do
+          printf '%-10s %-24s %s\n' "$name" "$ref" "$(state "$name" "$repo" "$ref")"
+        done
+  install:
+    description: "Install every skill, or those named: name, name@branch, name@tag, name@pull/<n> or name@mr/<n>"
+    params: {passthrough: true}
+    command:
+      - *lib
+      - |
+        set -eu
+        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        want="$@"
+        skills | while read -r name repo ref path link; do
+          if [ -n "$want" ]; then
+            pick=$(printf '%s\n' $want | grep -E "^$name(@|$)" || true)
+            [ -n "$pick" ] || continue
+            case "$pick" in *@*) ref=${pick#*@};; esac
+          fi
+          install "$name" "$repo" "$ref" "$path"
+        done
+  update:
+    description: Update the skills that have moved or are missing, and add new ones
+    command:
+      - *lib
+      - |
+        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        out=$(skills | while read -r name repo ref path link; do
+          case "$(state "$name" "$repo" "$ref")" in
+            moved*|missing*|not-installed) install "$name" "$repo" "$ref" "$path";;
+          esac
+        done)
+        echo "${out:-core skills are up to date}"
+  use:
+    description: "Use your own copy of a core skill: use <name> <link or folder>, or use <name> off"
+    params: {passthrough: true}
+    command:
+      - *lib
+      - |
+        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        set -- $@
+        [ $# -eq 2 ] || { echo "usage: xts core skills use <name> <link|folder|off>" >&2; exit 1; }
+        v=$2
+        case "$v" in
+          off|https://*) ;;
+          *) v=$(cd "$v" 2>/dev/null && pwd) && [ -f "$v/SKILL.md" ] || { echo "no SKILL.md in $2" >&2; exit 1; };;
+        esac
+        f=$(ovfile); mkdir -p "$(dirname "$f")"; touch "$f"
+        { grep -v "^$1[[:space:]]" "$f" || true; echo "$1 $v"; } > "$f.new" && mv "$f.new" "$f"
+        if [ "$v" = off ]; then
+          for t in $(targets); do [ -f "$t/$1/.source" ] && rm -rf "$t/$1"; done
+          echo "$1: off. Your choices are in $f"
+        else
+          echo "$1: now from $v. Your choices are in $f"
+          echo "Run: xts core skills update"
+        fi
+  reset:
+    description: "Go back to the published skill: reset <name>, or reset for all"
+    params: {passthrough: true}
+    command:
+      - *lib
+      - |
+        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        set -- $@
+        f=$(ovfile); [ -f "$f" ] || { echo "no choices of your own"; exit 0; }
+        if [ $# -eq 0 ]; then rm -f "$f"; echo "all core skills back to the published list"
+        else for n in $*; do grep -v "^$n[[:space:]]" "$f" > "$f.new" || true; mv "$f.new" "$f"; echo "$n: back to the published one"; done
+        fi
+        # a skill of your own that is no longer listed comes out
+        names=$(list | awk '{print $1}')
+        for t in $(targets); do
+          for s in "$t"/*/.source; do
+            [ -f "$s" ] || continue
+            n=$(basename "$(dirname "$s")")
+            echo "$names" | grep -qx "$n" || { rm -rf "$t/$n"; echo "removed $t/$n"; }
+          done
+        done
+        echo "Run: xts core skills update"
+  installed:
+    description: The skills this file installed, and where from
+    command: |
+      for s in "$HOME"/.agents/skills/*/.source "$HOME"/.claude/skills/*/.source "$HOME"/.copilot/skills/*/.source; do
+        [ -f "$s" ] && echo "$(dirname "$s"): $(cat "$s")"
+      done; true
+  remove:
+    description: Remove the skills this file installed
+    command: |
+      for s in "$HOME"/.agents/skills/*/.source "$HOME"/.claude/skills/*/.source "$HOME"/.copilot/skills/*/.source; do
+        [ -f "$s" ] && rm -rf "$(dirname "$s")" && echo "removed $(dirname "$s")"
+      done; true
