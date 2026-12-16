@@ -69,15 +69,20 @@ public:
         UT_ASSERT_TRUE_FATAL(0);
     }
 };
-/* With RESULTS_GLOBAL_TEARDOWN_FAILS set, a global environment whose
- * tear-down fails after every suite has run (GoogleTest only: CUnit has no
- * global set-up or tear-down). */
+/* With RESULTS_GLOBAL_SETUP_FAILS or RESULTS_GLOBAL_TEARDOWN_FAILS set, a
+ * global environment whose set-up fails before every suite (so every test
+ * is skipped) or whose tear-down fails after every suite has run
+ * (GoogleTest only: CUnit has no global set-up or tear-down). */
 class ResultsGlobal : public ::testing::Environment
 {
 public:
+    void SetUp() override
+    {
+        UT_ASSERT_TRUE_FATAL(getenv("RESULTS_GLOBAL_SETUP_FAILS") == NULL);
+    }
     void TearDown() override
     {
-        UT_ASSERT_TRUE_FATAL(0);
+        UT_ASSERT_TRUE_FATAL(getenv("RESULTS_GLOBAL_TEARDOWN_FAILS") == NULL);
     }
 };
 UT_ADD_TEST_TO_GROUP(ResultsL1, UT_TESTS_L1)
@@ -146,7 +151,7 @@ int main(int argc, char **argv)
     pSuite = UT_add_suite_withGroupID("ResultsCleanup", NULL, ResultsCleanup_clean, UT_TESTS_L1);
     UT_add_test(pSuite, "PassesBeforeCleanup", ResultsCleanup_PassesBeforeCleanup);
 #else
-    if (getenv("RESULTS_GLOBAL_TEARDOWN_FAILS") != NULL)
+    if (getenv("RESULTS_GLOBAL_SETUP_FAILS") != NULL || getenv("RESULTS_GLOBAL_TEARDOWN_FAILS") != NULL)
     {
         ::testing::AddGlobalTestEnvironment(new ResultsGlobal);
     }

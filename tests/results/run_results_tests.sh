@@ -31,8 +31,8 @@
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
-#   - a failed GoogleTest global Environment::TearDown() is a
-#     "Global/Global teardown" error;
+#   - a failed GoogleTest global Environment::SetUp() or TearDown() is a
+#     "Global/Global setup" or "Global/Global teardown" error;
 #   - ut-test, ut-core's own suite, writes a valid file with its usual totals;
 #   - old command lines without -r (-a, -t, -l, -p, -d, -e) still work and
 #     write the results file by default beside the log, or in $XTS_RUN_DIR;
@@ -215,6 +215,23 @@ PY
             pass "CPP: failed global Environment::TearDown() is a Global teardown error"
         else
             fail "CPP: failed global Environment::TearDown() missing from the results"
+        fi
+        # A failed global SetUp() skips every test; the failure itself is an error.
+        RESULTS_GLOBAL_SETUP_FAILS=1 "${pair}" -b -d 3 -r "${OUT}/global-setup-${lower}.yaml" >> "${run_log}" 2>&1
+        if expect_totals "${OUT}/global-setup-${lower}.yaml" 0 0 7 1 && python3 - "${OUT}/global-setup-${lower}.yaml" <<'PY'
+import sys, yaml
+suites = yaml.safe_load(open(sys.argv[1]))["suites"]
+last = suites[-1]
+test = last["tests"][0] if last["tests"] else {}
+if not (last["name"] == "Global" and len(last["tests"]) == 1 and test.get("name") == "Global setup"
+        and test.get("status") == "error" and "Environment::SetUp() failed" in test.get("message", "")
+        and ".c:" in test.get("location", "")):
+    sys.exit(f"last suite {last}")
+PY
+        then
+            pass "CPP: failed global Environment::SetUp() is a Global setup error"
+        else
+            fail "CPP: failed global Environment::SetUp() missing from the results"
         fi
     fi
 
