@@ -12,9 +12,11 @@ test:
     serial: true
     command: |
       log="${XTS_RUN_DIR:-$(mktemp -d)}/hosts.log"
-      tests/skills/test-core-forgejo.sh skills/core.xts > "$log" 2>&1
+      tests/skills/test-core-forgejo.sh skills/core.xts > "$log" 2>&1; rc=$?
       grep -v '^PASS' "$log"
       echo "log: $log"
+      # 2: the run could not happen (no Docker, host did not start)
+      exit $rc
   list:
     description: "List every suite with its level (components) and covers"
     command: grep -E '^  [a-z0-9_-]+:$|^    (level|covers):' test.xts

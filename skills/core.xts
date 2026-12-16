@@ -50,15 +50,26 @@
 # so xts can tell when its branch or PR moves: xts runs `check` once a day.
 
 x-lib: &lib |
-  mkdir -p "${TMPDIR:-/tmp}" && cat > "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh" <<'LIB'
+  # The functions below go into a private file in the cache folder of the user
+  # folder (never a shared temporary folder), written whole and then moved
+  # into place, so another user cannot swap it and a run never reads half.
+  umask 077; d="${XDG_CACHE_HOME:-$HOME/.cache}/xts"; mkdir -p "$d" && cat > "$d/core-skills.sh.$$" <<'LIB' && mv -f "$d/core-skills.sh.$$" "$d/core-skills.sh"
   # never stop to ask for a password: a repo git cannot reach is reported
   export GIT_TERMINAL_PROMPT=0
+  # git without stdin: an SSH fetch must not swallow the list being read
+  # ${@}, not the two-character form: xts replaces that text with the
+  # arguments of commands that take them, even inside this library
+  g() { git "${@}" </dev/null; }
   published() { grep -v '^#' <<'LIST' | grep .
   # name     where it comes from
   xts        https://github.com/rdkcentral/xts_core/tree/develop/skills/xts
   ut-raft    https://github.com/rdkcentral/ut-raft/pull/70
   LIST
   }
+  # a name becomes a folder name: letters, digits, dot, dash, underscore
+  okname() { case "$1" in ""|.*|*[!A-Za-z0-9._-]*) return 1;; esac; }
+  # nothing handed to git may look like an option
+  okarg() { case "$1" in -*) return 1;; esac; }
   # the user own choices: "name link-or-dir" or "name off"
   ovfile() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/xts/core-skills.list"; }
   overrides() { [ -f "$(ovfile)" ] && grep -v '^[[:space:]]*#' "$(ovfile)" | grep . ; true; }
@@ -66,7 +77,10 @@ x-lib: &lib |
   list() {
     { published | sed 's/^/p /'; overrides | sed 's/^/u /'; } | awk '
       { n=$2; v[n]=$3; if (!(n in seen)) { seen[n]=1; order[++c]=n } }
-      END { for (i=1; i<=c; i++) { n=order[i]; if (v[n] != "off") printf "%-10s %s\n", n, v[n] } }'
+      END { for (i=1; i<=c; i++) { n=order[i]; if (v[n] != "off") print n, v[n] } }' \
+    | while read -r n v; do
+        if okname "$n"; then printf '%-10s %s\n' "$n" "$v"; else echo "skipping \"$n\": not a usable name" >&2; fi
+      done
   }
   targets() {
     echo "$HOME/.agents/skills"
@@ -82,8 +96,8 @@ x-lib: &lib |
       *) echo "$1";;
     esac
   }
-  # name + link -> "repo ref folder"; ref is a branch, tag, pull/<n> or HEAD
-  # repo is the clone URL, https://<host>/<owner>/<repo>, or "local"
+  # name + link -> "repo ref folder"; ref is a branch, tag, pull/<n>, mr/<n>
+  # or HEAD; repo is the clone URL, or "local" for a folder
   where() {
     case "$2" in /*) echo "local $2 ."; return;; esac
     name=$1; u=${2%/}; scheme=${u%%://*}; host=$(echo "$u" | cut -d/ -f3); p=${u#$scheme://$host/}
@@ -97,13 +111,13 @@ x-lib: &lib |
     repo="$scheme://$host/$proj"; repo=${repo%.git}
     # a private repo may be reachable only over SSH (git@host:owner/repo),
     # which the git and SSH config of the user then take care of
-    if ! git ls-remote "$repo" HEAD >/dev/null 2>&1; then
+    if ! g ls-remote "$repo" HEAD >/dev/null 2>&1; then
       ssh="git@${host%%:*}:${proj%.git}.git"
       # never wait at an SSH prompt; keep any SSH command the user set
       if [ -z "$(git config core.sshCommand)" ] && [ -z "${GIT_SSH_COMMAND:-}" ]; then
-        GIT_SSH_COMMAND="ssh -o BatchMode=yes" git ls-remote "$ssh" HEAD >/dev/null 2>&1 && repo=$ssh
+        GIT_SSH_COMMAND="ssh -o BatchMode=yes" g ls-remote "$ssh" HEAD >/dev/null 2>&1 && repo=$ssh
       else
-        git ls-remote "$ssh" HEAD >/dev/null 2>&1 && repo=$ssh
+        g ls-remote "$ssh" HEAD >/dev/null 2>&1 && repo=$ssh
       fi
     fi
     case "$rest" in
@@ -115,7 +129,7 @@ x-lib: &lib |
         # part of the path that the repo has as a branch or tag
         segs=${rest#tree/}; segs=${segs#src/branch/}; segs=${segs#src/tag/}; s=$segs
         while :; do
-          if [ -n "$(git ls-remote "$repo" "refs/heads/$s" "refs/tags/$s" 2>/dev/null)" ]; then
+          if [ -n "$(g ls-remote "$repo" "refs/heads/$s" "refs/tags/$s" 2>/dev/null)" ]; then
             f=${segs#"$s"}; f=${f#/}; echo "$repo $s ${f:-skills/$name}"; return
           fi
           case "$s" in */*) s=${s%/*};; *) break;; esac
@@ -132,52 +146,63 @@ x-lib: &lib |
   remote() {
     # a local folder: a fingerprint of its files, so edits count as moves
     [ "$1" = local ] && { [ -f "$2/SKILL.md" ] && (cd "$2" && find . -type f ! -name .source | LC_ALL=C sort | xargs sha1sum) | sha1sum | cut -c1-40; return; }
+    okarg "$1" && okarg "$2" || return 0
     r=$(gitref "$2")
     case "$r" in
-      refs/*|HEAD) git ls-remote "$1" "$r" 2>/dev/null | awk 'NR==1{print $1}';;
-      *) git ls-remote "$1" "refs/tags/$r" "refs/tags/$r^{}" "refs/heads/$r" 2>/dev/null \
+      refs/*|HEAD) g ls-remote "$1" "$r" 2>/dev/null | awk 'NR==1{print $1}';;
+      *) g ls-remote "$1" "refs/tags/$r" "refs/tags/$r^{}" "refs/heads/$r" 2>/dev/null \
            | awk '/\^\{\}$/{t=$1} NR==1{f=$1} END{print (t?t:f)}';;
     esac
   }
-  # one word for a skill: ok, moved, missing, unreachable or not-installed
+  # one word for a skill: ok, moved, missing, unreachable, not-installed,
+  # or yours (every copy is one xts did not install)
   state() {
-    name=$1 repo=$2 ref=$3; copies=""; gap=""
+    name=$1 repo=$2 ref=$3 path=$4; copies=""; gap=""; mine=0; all=0
     for t in $(targets); do
-      [ -d "$t/$name" ] && [ ! -f "$t/$name/.source" ] && { echo "yours, left alone"; return; }
-      if [ -f "$t/$name/.source" ]; then copies="$copies $(awk '{print $2"@"$4}' "$t/$name/.source")"; else gap="$gap $t"; fi
+      all=$((all+1))
+      if [ -f "$t/$name/.source" ]; then copies="$copies $t/$name/.source"
+      elif [ -d "$t/$name" ]; then mine=$((mine+1))
+      else gap="$gap $t"; fi
     done
+    [ "$mine" -eq "$all" ] && { echo "yours, left alone"; return; }
     [ -z "$copies" ] && { echo not-installed; return; }
     [ -n "$gap" ] && { echo "missing from$gap"; return; }
     now=""
     for c in $copies; do
-      [ "${c%%@*}" != "$ref" ] && { echo "moved ${c%%@*} -> $ref"; return; }
+      read -r r0 f0 p0 h0 < "$c"
+      [ "$f0" != "$ref" ] && { echo "moved $f0 -> $ref"; return; }
+      [ "$r0 $p0" != "$repo $path" ] && { echo "moved to $repo $path"; return; }
       [ -n "$now" ] || now=$(remote "$repo" "$ref")
       [ -z "$now" ] && { echo unreachable; return; }
-      [ "${c#*@}" != "$now" ] && { echo "moved $(printf %.7s "${c#*@}") -> $(printf %.7s "$now")"; return; }
+      [ "$h0" != "$now" ] && { echo "moved $(printf %.7s "$h0") -> $(printf %.7s "$now")"; return; }
     done
     echo ok
   }
   install() {
     name=$1 repo=$2 ref=$3 path=$4
+    okname "$name" || { echo "$name: not a usable name" >&2; return 1; }
+    case "/$path/" in */../*) echo "$name: folder $path leaves the repo" >&2; return 1;; esac
+    okarg "$repo" && okarg "$ref" || { echo "$name: $repo $ref is not a link" >&2; return 1; }
     sha=$(remote "$repo" "$ref")
     [ -n "$sha" ] || { echo "$name: cannot reach $repo $ref" >&2; return 1; }
     tmp=$(mktemp -d)
     if [ "$repo" = local ]; then
-      mkdir -p "$tmp/x" && cp -R "$ref" "$tmp/x/skill" && path=skill
+      cp -R "$ref" "$tmp/skill" && src="$tmp/skill"
     else
       # fetch just that ref with git, so any host and its access work
-      git init -q "$tmp/x" && git -C "$tmp/x" fetch -q --depth 1 "$repo" "$(gitref "$ref")" \
-        && git -C "$tmp/x" checkout -q FETCH_HEAD \
-        && sha=$(git -C "$tmp/x" rev-parse FETCH_HEAD^{commit}) \
+      g init -q "$tmp/x" && g -C "$tmp/x" fetch -q --depth 1 "$repo" "$(gitref "$ref")" \
+        && g -C "$tmp/x" checkout -q FETCH_HEAD \
+        && sha=$(g -C "$tmp/x" rev-parse FETCH_HEAD^{commit}) \
         || { echo "$name: cannot fetch $repo $ref" >&2; rm -rf "$tmp"; return 1; }
+      src="$tmp/x/$path"
     fi
-    [ -f "$tmp"/*/"$path/SKILL.md" ] || { echo "no SKILL.md at $repo $ref $path" >&2; rm -rf "$tmp"; return 1; }
+    [ -f "$src/SKILL.md" ] || { echo "no SKILL.md at $repo $ref $path" >&2; rm -rf "$tmp"; return 1; }
     for t in $(targets); do
       if [ -d "$t/$name" ] && [ ! -f "$t/$name/.source" ]; then
         echo "$name: $t/$name was not installed by xts, left alone" >&2; continue
       fi
-      rm -rf "$t/$name"; mkdir -p "$t"; cp -R "$tmp"/*/"$path" "$t/$name"
-      rm -f "$t/$name/.source"; echo "$repo $ref $path $sha" > "$t/$name/.source"
+      rm -rf "$t/$name"; mkdir -p "$t"; cp -R "$src" "$t/$name"
+      rm -rf "$t/$name/.git"; rm -f "$t/$name/.source"; echo "$repo $ref $path $sha" > "$t/$name/.source"
     done
     # an earlier version also copied into ~/.copilot/skills; ~/.agents/skills covers it
     [ -f "$HOME/.copilot/skills/$name/.source" ] && rm -rf "$HOME/.copilot/skills/$name"
@@ -191,8 +216,8 @@ check:
   command:
     - *lib
     - |
-      . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
-      states=$(skills | while read -r name repo ref path link; do echo "$name $(state "$name" "$repo" "$ref")"; done)
+      . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh"
+      states=$(skills | while read -r name repo ref path link; do echo "$name $(state "$name" "$repo" "$ref" "$path")"; done)
       # a skill new to the list counts only once you use the core skills at all
       opted=$(echo "$states" | grep -v ' not-installed$' || true)
       echo "$states" | while read -r name s; do
@@ -208,15 +233,15 @@ skills:
     description: The skills on offer, with the link each installs from
     command:
       - *lib
-      - . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh" && list
+      - . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh" && list
   status:
     description: Each skill and whether it is ok, moved, missing or unreachable
     command:
       - *lib
       - |
-        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh"
         skills | while read -r name repo ref path link; do
-          printf '%-10s %-24s %s\n' "$name" "$ref" "$(state "$name" "$repo" "$ref")"
+          printf '%-10s %-24s %s\n' "$name" "$ref" "$(state "$name" "$repo" "$ref" "$path")"
         done
   install:
     description: "Install every skill, or those named: name, name@branch, name@tag, name@pull/<n> or name@mr/<n>"
@@ -224,41 +249,50 @@ skills:
     command:
       - *lib
       - |
-        set -eu
-        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
-        want="$@"
-        skills | while read -r name repo ref path link; do
+        . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh"
+        want="$@"; fails=0
+        while read -r name repo ref path link; do
+          [ -n "$name" ] || continue
           if [ -n "$want" ]; then
             pick=$(printf '%s\n' $want | grep -E "^$name(@|$)" || true)
             [ -n "$pick" ] || continue
             case "$pick" in *@*) ref=${pick#*@};; esac
           fi
-          install "$name" "$repo" "$ref" "$path"
-        done
+          install "$name" "$repo" "$ref" "$path" || fails=$((fails+1))
+        done <<EOF
+        $(skills)
+        EOF
+        [ "$fails" -eq 0 ] || { echo "$fails skill(s) could not be installed" >&2; exit 1; }
   update:
     description: Update the skills that have moved or are missing, and add new ones
     command:
       - *lib
       - |
-        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
-        out=$(skills | while read -r name repo ref path link; do
-          case "$(state "$name" "$repo" "$ref")" in
-            moved*|missing*|not-installed) install "$name" "$repo" "$ref" "$path";;
+        . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh"
+        fails=0; did=0
+        while read -r name repo ref path link; do
+          [ -n "$name" ] || continue
+          case "$(state "$name" "$repo" "$ref" "$path")" in
+            moved*|missing*|not-installed) did=1; install "$name" "$repo" "$ref" "$path" || fails=$((fails+1));;
           esac
-        done)
-        echo "${out:-core skills are up to date}"
+        done <<EOF
+        $(skills)
+        EOF
+        [ "$did" -eq 1 ] || echo "core skills are up to date"
+        [ "$fails" -eq 0 ] || { echo "$fails skill(s) could not be updated" >&2; exit 1; }
   use:
     description: "Use your own copy of a core skill: use <name> <link or folder>, or use <name> off"
     params: {passthrough: true}
     command:
       - *lib
       - |
-        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh"
         set -- $@
         [ $# -eq 2 ] || { echo "usage: xts core skills use <name> <link|folder|off>" >&2; exit 1; }
+        okname "$1" || { echo "\"$1\" is not a usable name: letters, digits, dot, dash, underscore" >&2; exit 1; }
         v=$2
         case "$v" in
-          off|https://*) ;;
+          off|https://*|http://*) ;;
           *) v=$(cd "$v" 2>/dev/null && pwd) && [ -f "$v/SKILL.md" ] || { echo "no SKILL.md in $2" >&2; exit 1; };;
         esac
         f=$(ovfile); mkdir -p "$(dirname "$f")"; touch "$f"
@@ -276,14 +310,17 @@ skills:
     command:
       - *lib
       - |
-        . "${TMPDIR:-/tmp}/xts-core-skills.$(id -u).sh"
+        . "${XDG_CACHE_HOME:-$HOME/.cache}/xts/core-skills.sh"
         set -- $@
         f=$(ovfile); [ -f "$f" ] || { echo "no choices of your own"; exit 0; }
         if [ $# -eq 0 ]; then rm -f "$f"; echo "all core skills back to the published list"
-        else for n in $*; do grep -v "^$n[[:space:]]" "$f" > "$f.new" || true; mv "$f.new" "$f"; echo "$n: back to the published one"; done
+        else for n in $*; do
+          okname "$n" || { echo "\"$n\" is not a usable name" >&2; continue; }
+          grep -v "^$n[[:space:]]" "$f" > "$f.new" || true; mv "$f.new" "$f"; echo "$n: back to the published one"
+        done
         fi
         # a skill of your own that is no longer listed comes out
-        names=$(list | awk '{print $1}')
+        names=$(list 2>/dev/null | awk '{print $1}')
         for t in $(targets); do
           for s in "$t"/*/.source; do
             [ -f "$s" ] || continue

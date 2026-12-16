@@ -23,8 +23,10 @@
 #
 #   tests/skills/test-core-forgejo.sh skills/core.xts
 #
-# Prints one line per check and a summary; exits 0 when the run completed
-# (read the summary for the result), 2 when the test host could not start.
+# Prints one line per check and a summary. Like every suite here, it exits
+# 0 when the run completed, whatever the checks found: read the summary
+# ("N passed, M failed"). It exits 2 when the run could not happen (no
+# Docker, or the test host did not start).
 set -u
 card=$(realpath "${1:?usage: $0 <skills/core.xts>}")
 image=${FORGEJO_IMAGE:-codeberg.org/forgejo/forgejo:11}
@@ -58,6 +60,9 @@ api() { curl -fs -u "$auth" -H 'Content-Type: application/json' "$@"; }
 # with no login, and the private one only through a url rewrite in git's
 # own config, the way a user's credential helper or rewrite would
 export GIT_CONFIG_GLOBAL=$work/gitconfig GIT_TERMINAL_PROMPT=0
+# no SSH at all: the card's SSH fallback must never reach this machine's
+# own SSH server or keys from a test
+export GIT_SSH_COMMAND=false
 push=http://$auth@127.0.0.1:$port
 git config --global "url.$push/tester/private-skills.insteadOf" "$base/tester/private-skills"
 git config --global user.name tester; git config --global user.email tester@example.invalid
@@ -67,7 +72,8 @@ git config --global init.defaultBranch develop
 api -d '{"name":"skills","private":false}' "$base/api/v1/user/repos" >/dev/null
 api -d '{"name":"private-skills","private":true}' "$base/api/v1/user/repos" >/dev/null
 src=$work/src; git init -q "$src"; cd "$src"
-mkdir -p skills/demo && echo "# demo v1" > skills/demo/SKILL.md
+mkdir -p skills/demo skills/other && echo "# demo v1" > skills/demo/SKILL.md
+echo "# other skill" > skills/other/SKILL.md
 git add . && git commit -qm "Add demo skill" && git tag v1.0
 git push -q 2>/dev/null "$push/tester/skills.git" develop v1.0
 git checkout -qb feature/1-change && echo "# demo on a branch" > skills/demo/SKILL.md
@@ -77,9 +83,16 @@ git commit -qam "Change demo in a PR" && git push -q 2>/dev/null "$push/tester/s
 api -d '{"head":"feature/2-pr","base":"develop","title":"Demo PR"}' "$base/api/v1/repos/tester/skills/pulls" >/dev/null || { echo "could not open the test PR"; exit 2; }
 git checkout -q develop && git push -q 2>/dev/null "$push/tester/private-skills.git" develop
 cd - >/dev/null
+# the server finishes setting up repos in the background: wait until every
+# ref the checks use answers, so a check never races the set-up
+for _ in $(seq 30); do
+  [ "$(git ls-remote "$base/tester/skills" refs/heads/develop refs/heads/feature/1-change \
+       refs/tags/v1.0 refs/pull/1/head 2>/dev/null | wc -l)" -ge 4 ] && break; sleep 1
+done
 
 # --- the card, in a home of its own -------------------------------------
-export HOME=$work/home; mkdir -p "$HOME/.config/xts" "$HOME/.claude"
+export HOME=$work/home XDG_CONFIG_HOME=$work/home/.config XDG_CACHE_HOME=$work/home/.cache
+mkdir -p "$HOME/.config/xts" "$HOME/.claude"
 cp "$card" "$work/core.xts"
 xts alias add "$work/core.xts" --name core >/dev/null || { echo "xts could not add the card"; exit 2; }
 use() { printf '%s\n' "$@" > "$HOME/.config/xts/core-skills.list"; }
@@ -130,8 +143,44 @@ check "check sees a moved branch"       "moved"            "$(xts core check 2>&
 xts core skills update >/dev/null 2>&1
 check "update takes the new commit"     "demo v3"          "$(skill demo)"
 
+# the same branch, another folder: a different skill, so it moves
+use "$off" "demo $base/tester/skills/src/branch/develop/skills/other"
+check "another folder at the same branch is a move" "moved to" "$(xts core check 2>&1)"
+xts core skills update >/dev/null 2>&1
+check "update takes the other folder"   "other skill"      "$(skill demo)"
+
+# a copy of your own in one place does not stop the other from updating
+use "$off" "demo $base/tester/skills/src/branch/develop/skills/demo"
+rm -rf "$HOME/.agents/skills/demo"; mkdir -p "$HOME/.agents/skills/demo"
+echo "# mine" > "$HOME/.agents/skills/demo/SKILL.md"
+xts core skills update >/dev/null 2>&1
+check "own copy left alone"             "# mine"           "$(skill demo)"
+check "other copy still updated"        "demo v3"          "$(cat "$HOME/.claude/skills/demo/SKILL.md" 2>/dev/null)"
+rm -rf "$HOME/.agents/skills/demo"
+
+# a failed install or update is a failure, not "up to date"
 use "$off" "demo $base/tester/skills/pulls/99"
 check "missing PR is reported"          "cannot reach"     "$(xts core skills install demo 2>&1)"
+xts core skills update >/dev/null 2>&1; rc=$?
+if [ "$rc" -ne 0 ]; then ok "failed update exits non-zero"; else bad "failed update exits non-zero" "exit $rc"; fi
+
+# names become folder names, and nothing passed to git is an option
+mkdir -p "$HOME/keep" && echo keep > "$HOME/keep/file"
+use "$off" "../../keep $base/tester/skills/src/branch/develop/skills/demo"
+check "unsafe name refused"             "not a usable name" "$(xts core skills update 2>&1)"
+check "nothing outside the skills folder touched" "keep"   "$(cat "$HOME/keep/file" 2>/dev/null)"
+use "$off" "demo $base/tester/skills/src/branch/develop/skills/demo"
+check "ref that looks like an option refused" "is not a link" "$(xts core skills install demo@--upload-pack=touch 2>&1)"
+
+# your own copy from a folder, then back to the published list
+mkdir -p "$work/mine/demo" && echo "# my own demo" > "$work/mine/demo/SKILL.md"
+xts core skills use demo "$work/mine/demo" >/dev/null 2>&1
+xts core skills update >/dev/null 2>&1
+check "use: your own folder"            "my own demo"      "$(skill demo)"
+xts core skills use demo off >/dev/null 2>&1
+if [ ! -e "$HOME/.agents/skills/demo" ]; then ok "use off: skill removed"; else bad "use off: skill removed"; fi
+xts core skills use demo "$work/mine/demo" >/dev/null 2>&1; xts core skills update >/dev/null 2>&1
+check "reset: own skill no longer listed is removed" "removed" "$(xts core skills reset demo 2>&1)"
 
 echo "--"
 echo "$pass passed, $fail failed"
