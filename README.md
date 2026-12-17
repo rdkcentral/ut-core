@@ -11,11 +11,22 @@
 | 23/02/23 | Reviewed & Updated| 1.1.0|
 | 30/09/22 | Initial release| 1.0.0|
 
+## Agent skills
+
+The core agent skills for RDK work are listed in [skills/](skills/README.md). Install them with xts:
+
+```bash
+xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core
+xts core skills install
+```
+
 ## Scope
 
 To develop a L1, L2 testing suite to support vendor deliverables. This combines API Documentation, Specifications and Tests, delivered without infrastructure and RDK framework requirements.
 
 Please refer to the release notes here :- [RELEASE.md](./RELEASE.md), for information on latest releases.
+
+New to testing in RDK? Start with [Testing from the bottom up](https://github.com/rdkcentral/xts_core/wiki/Testing-from-the-bottom-up): the test levels, the tools, what is expected of you, and how an assistant writes the test plan and suites with you.
 
 ## Primary Use Case — HAL Testing
 
