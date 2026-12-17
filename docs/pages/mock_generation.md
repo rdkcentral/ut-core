@@ -299,3 +299,6 @@ directory is ignored by Git.
 These are mock-specific tests. Configuration and call-count checks do not work
 unchanged against a real provider. Provider-independent contract tests should use
 only the public API, with provider-specific setup outside the shared test body.
+
+For a standalone provider instead, see
+[Generating and running emulator scaffolds](emulator_generation.md).

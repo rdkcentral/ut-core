@@ -29,15 +29,7 @@
 
 #include <ut.h>
 
-/* ---- Interface under test (normally supplied by a HAL/AIDL header) ------- */
-class ISensor
-{
-public:
-    virtual ~ISensor() = default;
-    virtual int  read(const char *name) = 0;
-    virtual bool calibrate(int channel, int value) = 0;
-    virtual void reset() = 0;
-};
+#include "mock_example/example_sensor.h"
 
 /* ---- Mock of the interface, using the UT_ gmock wrappers ----------------- */
 class MockSensor : public ISensor

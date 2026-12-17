@@ -1,13 +1,15 @@
 test:
-  description: Mock generator regression checks
+  description: Mock and emulator generator regression checks
   core:
-    description: "L1-L3: mock generation, language selection and C/C++ compilation"
+    description: "L1-L3: mock/emulator generation, C/C++ builds and provider contracts"
     level: L1-L3
-    covers: autogenerate_mock.sh autogenerate_mock_common.sh autogenerate_fff.sh autogenerate_gmock.sh
-    command: bash ./test_autogenerate_fff.sh $@
+    covers: autogenerate_mock.sh autogenerate_mock_common.sh autogenerate_fff.sh autogenerate_gmock.sh autogenerate_emulator.sh
+    command: bash ./test_generators.sh $@
     params: {passthrough: true}
   list:
     description: List suites and generator checks
     command: |
       grep -E '^  [a-z0-9_-]+:$|^    (level|covers):' test.xts
       printf '%s\n' 'test_autogenerate_fff.sh: mock generation and generated C/C++ compilation'
+      printf '%s\n' 'test_autogenerate_emulator.sh: shared-library builds, state and provider contract tests'
+      printf '%s\n' 'Filters: test core --mocks | test core --emulators'

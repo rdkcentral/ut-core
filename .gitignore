@@ -61,4 +61,5 @@ dkms.conf
 
 .variant
 generated_mocks/
+generated_emulators/
 tests/build/generated_mocks/

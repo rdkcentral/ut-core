@@ -55,6 +55,9 @@ The following list explains acronyms, terms and abbreviations used in this docum
 For concrete C/C++ generated mock output and commands to build and run the
 examples, see [Generating mocks and starter tests](mock_generation.md).
 
+For standalone provider scaffolds, generated output and runnable C/C++ state/reset
+examples, see [Generating and running emulator scaffolds](emulator_generation.md).
+
 The following is the list of reference materials whioch may be helpful in understanding the topics in this document.
 
 |Reference / Title| Link|

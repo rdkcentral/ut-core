@@ -40,8 +40,8 @@ The basic `UT` Unit Test framework, has a `ut-core`.
 
 ```mermaid
 erDiagram
-    hal-module-headers }|..|{ haltest-module: "uses & clones"
-    haltest-module }|--o{ ut-core: "uses & clones"
+    component-headers }|..|{ component-tests: "uses & clones"
+    component-tests }|--o{ ut-core: "uses & clones"
 ```
 
 ## Expectations for Unit Tests
@@ -108,6 +108,31 @@ That writes `mock_interface.h`, `test_interface.cpp`, and a copy of the input he
 Language is detected from declarations, not extensions. For ambiguous or mixed headers, generation stops and asks for `--language c` or `--language cpp`; either option also explicitly overrides detection.
 
 Mock generation creates neither a Makefile nor `main()`, and does not run automatically during a normal framework build. It overwrites its output files, so move or back up handwritten changes before regenerating. The ut-core C self-test example explicitly regenerates its mocks into `tests/build/generated_mocks` before compiling; generated mocks are not checked in. See the [ut-core README](../README.md#mocking-c-dependencies-fff) for the example and framework prerequisites.
+
+### Generating a stateful provider scaffold
+
+The [emulator walkthrough](../docs/pages/emulator_generation.md) includes generated
+output, shared-library builds and runnable C/C++ state/reset smoke programs.
+
+For an editable emulator behind the real API, rather than test-configured mocks:
+
+```bash
+# Generate an editable provider scaffold from a public header file.
+# -f selects the input header; -o selects the output directory.
+./ut-core/scripts/autogenerate_emulator.sh -f ../include/example_api.h -o providers/emulator
+
+# Configure the generated project (-S) in the build directory (-B).
+cmake -S providers/emulator -B providers/emulator/build
+
+# Compile the provider as a shared library.
+cmake --build providers/emulator/build
+```
+
+The same command accepts a C++ interface header and optional `-c <Class>`. It generates CMake, the copied API header, an implementation and state/reset controls; C++ also gets a factory/destructor contract and per-instance state. The resulting shared library is standalone: it does not depend on ut-core or a mocking framework.
+
+API handlers initially abort. Implement the specified behaviour and state transitions before using them; headers alone do not describe those semantics. Unlike regeneratable mocks, the edited emulator is maintained implementation code. Existing output files are never overwritten.
+
+Shared contract tests include only the real API, plus the C++ factory header where needed, and link against either real or emulated providers. Keep emulator configuration and state controls outside those tests. A real C++ provider must implement the same factory contract with a compatible ABI, or supply an adapter. See [stateful emulator scaffolds](../README.md#stateful-emulator-scaffolds-c-and-c) for supported signatures, dependencies and controls.
 
 <style>
 red {
