@@ -117,8 +117,13 @@ output, shared-library builds and runnable C/C++ state/reset smoke programs.
 For an editable emulator behind the real API, rather than test-configured mocks:
 
 ```bash
+# Generate an editable provider scaffold from the component API.
 ./ut-core/scripts/autogenerate_emulator.sh -f ../include/hal-xxx.h -o providers/emulator
+
+# Configure the generated CMake project in a separate build directory.
 cmake -S providers/emulator -B providers/emulator/build
+
+# Compile the provider as a shared library.
 cmake --build providers/emulator/build
 ```
 

@@ -15,10 +15,15 @@ not generator output.
 ## C: generate and build the HAL provider
 
 ```bash
+# Generate an editable C provider scaffold from the public header.
 ./scripts/autogenerate_emulator.sh \
     -f tests/src/c_source/mock_example/example_hal.h \
     -o generated_emulators/c
+
+# Configure the generated CMake project in a separate build directory.
 cmake -S generated_emulators/c -B generated_emulators/c/build
+
+# Compile the provider as a shared library.
 cmake --build generated_emulators/c/build
 ```
 
@@ -127,8 +132,13 @@ target_link_libraries(state_smoke PRIVATE emulator_example_hal)
 Configure again, build and run:
 
 ```bash
+# Reconfigure after adding the handwritten smoke-program target.
 cmake -S generated_emulators/c -B generated_emulators/c/build
+
+# Build the shared library and smoke executable.
 cmake --build generated_emulators/c/build
+
+# Check state/reset controls without calling the unfinished API handlers.
 ./generated_emulators/c/build/state_smoke
 ```
 
@@ -143,10 +153,15 @@ until you implement their behaviour.
 The checked-in interface is `ISensor`, with `read`, `calibrate` and `reset` methods:
 
 ```bash
+# Generate an editable C++ provider scaffold and interface factory.
 ./scripts/autogenerate_emulator.sh \
     -f tests/src/cpp_source/mock_example/example_sensor.h \
     -o generated_emulators/cpp
+
+# Configure the generated CMake project in a separate build directory.
 cmake -S generated_emulators/cpp -B generated_emulators/cpp/build
+
+# Compile the provider as a shared library.
 cmake --build generated_emulators/cpp/build
 ```
 
@@ -241,8 +256,13 @@ target_compile_features(state_smoke PRIVATE cxx_std_17)
 Configure again, build and run:
 
 ```bash
+# Reconfigure after adding the handwritten smoke-program target.
 cmake -S generated_emulators/cpp -B generated_emulators/cpp/build
+
+# Build the shared library and smoke executable.
 cmake --build generated_emulators/cpp/build
+
+# Check instance state/reset without calling the unfinished API handlers.
 ./generated_emulators/cpp/build/state_smoke
 ```
 
