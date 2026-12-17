@@ -91,7 +91,14 @@ else
         fi
         METHODS+=("${method}")
     done <<< "${body}"
-    expected="$(perl -0777 -ne 'my $n = () = /\bvirtual\b[^;{}]*?=\s*0\s*;/g; print $n;' <<< "${body}")"
+    # Balance parameter lists so braced defaults do not hide declarations.
+    expected="$(perl -0777 -ne '
+        s{"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27}{" " x length($&)}ge;
+        my $n = () = /\bvirtual\b[^;{}()]*
+            (\((?:[^()]++|(?1))*\))\s*
+            (?:const\s*)?(?:noexcept\s*)?=\s*0\s*;/gx;
+        print $n;
+    ' <<< "${body}")"
     if [[ ${#METHODS[@]} -ne "${expected}" ]]; then
         echo "Error: list each pure-virtual method on its own complete line." >&2
         exit 1

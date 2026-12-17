@@ -121,8 +121,8 @@ function AGT_gmock_first_class()
 function AGT_gmock_method_line()
 {
     local line="$1" specs="(override)"
-    # Strip comments, leading 'virtual', trailing '= 0;' and surrounding space.
-    line="$(echo "$line" | sed -E 's://.*$::; s:/\*.*\*/::g')"
+    # Comments have already been removed by AGT_gmock_class_body.
+    # Strip leading 'virtual', trailing '= 0;' and surrounding space.
     line="$(echo "$line" | sed -E 's/^[[:space:]]*virtual[[:space:]]+//; s/[[:space:]]*=[[:space:]]*0[[:space:]]*;[[:space:]]*$//')"
     line="$(echo "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
 

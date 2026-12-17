@@ -249,6 +249,22 @@ check "generate variadic C++ methods" bash ./autogenerate_emulator.sh \
     -f "${TMP}/variadic_interface.h" -o "${TMP}/variadic"
 check "compile variadic and void parameter lists without invalid attributes" build "${TMP}/variadic"
 
+cat > "${TMP}/default_arguments.h" <<'HDR'
+#include <vector>
+class IDefaults
+{
+public:
+    virtual ~IDefaults() = default;
+    virtual void connect(const char *url = "http://localhost") = 0;
+    virtual void set(std::vector<int> values = {}) = 0;
+    virtual void set_limit(int limit = (1 + 2)) = 0;
+    virtual int fallback() { return 0; }
+};
+HDR
+check "generate methods with literal, braced and parenthesized defaults" bash ./autogenerate_emulator.sh \
+    -f "${TMP}/default_arguments.h" -o "${TMP}/defaults"
+check "compile overrides without corrupting default arguments" build "${TMP}/defaults"
+
 printf 'int variadic(const char *format, ...);\n' > "${TMP}/unsupported.h"
 check "reject unsupported C exports" reject -f "${TMP}/unsupported.h" -o "${TMP}/unsupported"
 check "leave no partial C project" test ! -e "${TMP}/unsupported"
