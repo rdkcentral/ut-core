@@ -74,6 +74,9 @@ Every unit test for the HAL should have the same requirements :-
 
 ### Generating mocks and starter tests
 
+The [mock-generation walkthrough](../docs/pages/mock_generation.md) includes actual
+C/C++ output, runner integration and commands for the working examples.
+
 From the downstream `ut` directory, generate C mocks and a test skeleton with:
 
 ```bash

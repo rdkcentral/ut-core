@@ -197,6 +197,9 @@ This will build the following directories `src/*.c`, in addition to core functio
 
 #### Mocking C dependencies (FFF)
 
+For C/C++ generation commands, representative output, integration steps and
+runnable examples, see [Generating mocks and starter tests](docs/pages/mock_generation.md).
+
 The C variant mocks C functions with the [Fake Function Framework (FFF)](https://github.com/meekrosoft/fff) (MIT), which `build.sh` fetches into `framework/fff` at a pinned, hash-checked release. Include `ut_mock.h` (not pulled in by `ut.h`) and use its `UT_MOCK_*` macros, named to match the C++ `ut_gmock.h`:
 
 ```c

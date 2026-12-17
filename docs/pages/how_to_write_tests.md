@@ -52,6 +52,9 @@ The following list explains acronyms, terms and abbreviations used in this docum
 
 ## Related Documents
 
+For concrete C/C++ generated mock output and commands to build and run the
+examples, see [Generating mocks and starter tests](mock_generation.md).
+
 The following is the list of reference materials whioch may be helpful in understanding the topics in this document.
 
 |Reference / Title| Link|
