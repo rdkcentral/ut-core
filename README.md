@@ -254,6 +254,9 @@ CMock was considered and not chosen: it needs Ruby and reports through Unity, so
 
 #### Stateful emulator scaffolds (C and C++)
 
+For representative output and complete C/C++ state/reset smoke programs, see
+[Generating and running emulator scaffolds](docs/pages/emulator_generation.md).
+
 `scripts/autogenerate_emulator.sh` generates an editable shared-library provider project, separate from mock generation. It uses the same optional `--language c|cpp`, `-f`, `-o`, and C++ `-c <Class>` options. Language detection and ambiguity errors are the same as for mocks.
 
 Generate and build the C example from the repository root:

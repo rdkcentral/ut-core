@@ -111,6 +111,9 @@ Mock generation creates neither a Makefile nor `main()`, and does not run automa
 
 ### Generating a stateful provider scaffold
 
+The [emulator walkthrough](../docs/pages/emulator_generation.md) includes generated
+output, shared-library builds and runnable C/C++ state/reset smoke programs.
+
 For an editable emulator behind the real API, rather than test-configured mocks:
 
 ```bash
