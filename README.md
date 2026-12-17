@@ -22,13 +22,18 @@ xts core skills install
 
 ## Scope
 
-To develop a L1, L2 testing suite to support vendor deliverables. This combines API Documentation, Specifications and Tests, delivered without infrastructure and RDK framework requirements.
+ut-core is a C/C++ unit-testing framework for components, libraries and their
+interfaces. It combines API documentation, specifications and tests without
+requiring the RDK runtime or infrastructure. It is not limited to hardware
+interfaces or vendor deliverables.
 
 Please refer to the release notes here :- [RELEASE.md](./RELEASE.md), for information on latest releases.
 
 New to testing in RDK? Start with [Testing from the bottom up](https://github.com/rdkcentral/xts_core/wiki/Testing-from-the-bottom-up): the test levels, the tools, what is expected of you, and how an assistant writes the test plan and suites with you.
 
-## Primary Use Case — HAL Testing
+## Example Use Case — HAL Testing
+
+HAL testing is one application of the framework, not a requirement for using it.
 
 Each HAL uses the `ut-core` framework, which provides all the configuration required to support building and running a common testing environment.
 
@@ -59,8 +64,8 @@ Testing relationship is as follows:-
 
 ```mermaid
 erDiagram
-        HAL }|..|{ hal_ut: triggers
-        hal_ut }|--o{ ut_core: uses
+        component }|..|{ component_tests: triggers
+        component_tests }|--o{ ut_core: uses
 ```
 
 ```bash
@@ -197,26 +202,53 @@ This will build the following directories `src/*.c`, in addition to core functio
 
 #### Mocking C dependencies (FFF)
 
+For C/C++ generation commands, representative output, integration steps and
+runnable examples, see [Generating mocks and starter tests](docs/pages/mock_generation.md).
+
 The C variant mocks C functions with the [Fake Function Framework (FFF)](https://github.com/meekrosoft/fff) (MIT), which `build.sh` fetches into `framework/fff` at a pinned, hash-checked release. Include `ut_mock.h` (not pulled in by `ut.h`) and use its `UT_MOCK_*` macros, named to match the C++ `ut_gmock.h`:
 
 ```c
 #include <ut.h>
 #include <ut_mock.h>
 
-UT_MOCK_VALUE_FUNC(int, hal_open, const char *);   /* fake int hal_open(const char *) */
-UT_MOCK_VOID_FUNC(hal_close, int);
+UT_MOCK_VALUE_FUNC(int, dependency_open, const char *);
+UT_MOCK_VOID_FUNC(dependency_close, int);
 
 void test_open(void)
 {
-    UT_MOCK_RESET(hal_open);
-    UT_MOCK_RETURN(hal_open, 7);
+    UT_MOCK_RESET(dependency_open);
+    UT_MOCK_RETURN(dependency_open, 7);
     code_under_test();
-    UT_MOCK_EXPECT_CALL_COUNT(hal_open, 1);
-    UT_MOCK_EXPECT_ARG_STRING_EQUAL(hal_open, 0, "/dev/sensor");
+    UT_MOCK_EXPECT_CALL_COUNT(dependency_open, 1);
+    UT_MOCK_EXPECT_ARG_STRING_EQUAL(dependency_open, 0, "/dev/sensor");
 }
 ```
 
-FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail the test through CUnit like any `UT_ASSERT_*`, and the failure is reported in the log and the results file. A run that completes still exits 0, so runners go on to the next suite. `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
+FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail the test through CUnit like any `UT_ASSERT_*`, and the failure is reported in the log and the results file. A run that completes still exits 0, so runners go on to the next suite. `scripts/autogenerate_mock.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
+
+The entry point detects C function APIs versus C++ class interfaces from declarations, not the filename extension. C uses FFF; C++ uses GoogleMock and emits `mock_<class>.h` plus `test_<class>.cpp`. For mixed or ambiguous headers it stops before writing anything and asks for `--language c` or `--language cpp`. Use `-c <Class>` to select a C++ interface. The backend-specific scripts remain available for existing callers.
+
+The same command also writes `test_<header>.c`: one L1 test placeholder per fakeable function, with mock resets and a `register_<header>_tests()` function. Call that registration function after `UT_init()` and before `UT_run_tests()` in your test runner, checking its return value (0 on success, -1 on registration failure). Compile the generated mock `.c` and test `.c` with your code under test using the C variant. No Makefile or `main()` is generated.
+
+For example, from the ut-core repository root:
+
+```bash
+# Generate mocks and starter tests from the sample C header file.
+# -f selects the input header; -o selects the output directory.
+./scripts/autogenerate_mock.sh \
+    -f tests/src/c_source/mock_example/example_hal.h \
+    -o generated_mocks
+```
+
+This writes `mock_example_hal.h`, `mock_example_hal.c`, `test_example_hal.c`, and a copy of `example_hal.h` into `generated_mocks` (the default output directory). The skeleton exports `int register_example_hal_tests(void)` for your runner to declare and call. Add that directory to your test include paths and its two `.c` files to your test sources. Do not link the real implementations of the faked functions into the same test executable.
+
+Each placeholder deliberately fails with a TODO until you replace it with fake configuration, calls to your code under test, and assertions. This is template expansion, not AI-generated test logic. Generation overwrites the output files: move or back up an edited test skeleton before regenerating.
+
+Generation is explicit and does not run as part of the normal framework build. The self-test example is deliberately different: `make -C tests generate-mocks` generates fresh output in `tests/build/generated_mocks`, and the C self-test build invokes that target before compiling. Only its public input header and handwritten test are checked in, not generated mocks. The generated starter tests are compiled but are not registered by the handwritten example.
+
+The generator needs Bash 4 or newer and Perl, but does not need a built framework; compiling its output needs the selected variant's framework headers and libraries. The C backend preserves declaration conditions in both mocks and test registration, and skips unsupported declarations with warnings. The C++ backend supports standard single-line pure-virtual declarations, including `const` and plain `noexcept`; comma-bearing return types need a typedef.
+
+These are mock-specific test skeletons, not provider-independent contract tests. Mock configuration and call-count checks require the mock backend. Tests intended to run against both real and simulated providers should call only the public API, with provider-specific setup outside the shared test body.
 
 CMock was considered and not chosen: it needs Ruby and reports through Unity, so its mocks would need rerouting through CUnit. FFF is one header, needs no code generator at build time, and leaves the reporting to CUnit.
 
@@ -540,9 +572,36 @@ make
 ./bin/ut-tests -b
 ``````
 
-To check the FFF mocking example (including that unmet expectations are reported as failed tests) and the fake generator:
+To check the FFF mocking example (including that unmet expectations are reported as failed tests), after building the C self-tests:
 
 ```bash
+# Check both met and intentionally unmet expectations in the C example.
 ./tests/build/bin/test_ut_mock.sh
-./scripts/test_autogenerate_fff.sh
 ```
+
+The generator regression suite compiles generated C and C++ output, so it needs both variants' downloaded headers (FFF/CUnit/ut-control and googletest 1.15.2). From `scripts`, register the xts alias once and run the focused suite:
+
+```bash
+# Enter the generator test module.
+cd scripts
+
+# Register its test card under a reusable alias (once).
+xts alias add ./test.xts --name ut-core-generators
+
+# Allocate an isolated output directory for this run.
+export XTS_RUN_DIR=$(mktemp -d)
+
+# Keep temporary files inside the run directory.
+export TMPDIR="$XTS_RUN_DIR/tmp"
+
+# Create that directory before running the checks.
+mkdir -p "$TMPDIR"
+
+# List the available suites and checks.
+xts ut-core-generators test list
+
+# Run the generator regression checks.
+xts ut-core-generators test core
+```
+
+After changing `scripts/test.xts`, refresh its alias with `xts alias refresh ut-core-generators`. `xts validate scripts/test.xts` validates the card from the repository root.

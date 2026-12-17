@@ -1,0 +1,13 @@
+test:
+  description: Mock generator regression checks
+  core:
+    description: "L1-L3: mock generation, language selection and C/C++ compilation"
+    level: L1-L3
+    covers: autogenerate_mock.sh autogenerate_mock_common.sh autogenerate_fff.sh autogenerate_gmock.sh
+    command: bash ./test_autogenerate_fff.sh $@
+    params: {passthrough: true}
+  list:
+    description: List suites and generator checks
+    command: |
+      grep -E '^  [a-z0-9_-]+:$|^    (level|covers):' test.xts
+      printf '%s\n' 'test_autogenerate_fff.sh: mock generation and generated C/C++ compilation'

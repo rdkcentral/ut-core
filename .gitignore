@@ -60,3 +60,5 @@ Mkfile.old
 dkms.conf
 
 .variant
+generated_mocks/
+tests/build/generated_mocks/
