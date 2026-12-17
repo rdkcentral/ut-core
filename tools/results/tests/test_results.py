@@ -146,6 +146,14 @@ def test_merge_keeps_target_only_when_inputs_agree(make):
     assert "target" not in merge([one, two])["run"]
 
 
+def test_merges_of_different_runs_with_the_same_start_get_different_ids(make):
+    a, b, c = (make(s=[("t", "passed")]) for _ in range(3))
+    for document, run_id in ((a, "run-a"), (b, "run-b"), (c, "run-c")):
+        document["run"]["id"] = run_id
+    assert merge([a, b])["run"]["id"] != merge([a, c])["run"]["id"]
+    assert merge([a, b])["run"]["id"] == merge([a, b])["run"]["id"]
+
+
 def test_merge_concatenates_brick_blocks(examples):
     record = load_file(next(p for p in examples if p.name == "test-record.yaml"))
     merged = merge([record, record])

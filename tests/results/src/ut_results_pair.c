@@ -137,10 +137,14 @@ RESULTS_TEST(ResultsL1, FailsFatal)
     UT_ASSERT_TRUE(0); /* never reached */
 }
 
+/* With RESULTS_FAIL_FIRST set, fails on its first call only, so a repeated
+ * run (GTEST_REPEAT) fails once and then passes. */
 RESULTS_TEST(ResultsL2, TakesTime)
 {
+    static int calls = 0;
+
     usleep(20000);
-    UT_ASSERT_TRUE(1);
+    UT_ASSERT_TRUE(getenv("RESULTS_FAIL_FIRST") == NULL || calls++ > 0);
 }
 
 RESULTS_TEST(ResultsL3, Disabled)

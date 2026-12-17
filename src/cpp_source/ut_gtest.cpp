@@ -1591,6 +1591,7 @@ static UT_status_t collectResults()
 UT_status_t UT_run_tests()
 {
     UT_STATUS eStatus = UT_STATUS_CONTINUE;
+    int runResult = 0;
 
     UT_results_begin("gtest");
 
@@ -1671,15 +1672,21 @@ UT_status_t UT_run_tests()
     }
     else if (UT_get_test_mode() == UT_MODE_AUTOMATED)
     {
-        testRunner.runTests();
+        runResult = testRunner.runTests();
     }
     else
     {
-        testRunner.runTests();
+        runResult = testRunner.runTests();
         testRunner.displayRunSummary();
     }
 
+    /* Console counts each test's latest run; otherwise any failing iteration
+     * (GTEST_REPEAT) fails the run, though only the last one is recorded. */
     UT_status_t resultsStatus = collectResults();
+    if (runResult != 0)
+    {
+        resultsStatus = UT_STATUS_FAILURE;
+    }
 
     UT_LOG( UT_LOG_ASCII_GREEN "Logfile" UT_LOG_ASCII_NC ":[" UT_LOG_ASCII_YELLOW "%s" UT_LOG_ASCII_NC "]\n", UT_log_getLogFilename() );
     UT_exit();

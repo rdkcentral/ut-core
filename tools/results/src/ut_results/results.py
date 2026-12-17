@@ -19,6 +19,7 @@
 """Load, validate, merge and write ``test-results/<major>`` files."""
 
 import datetime
+import hashlib
 import json
 import re
 
@@ -164,8 +165,10 @@ def merge(documents, run_id=None, producer=None):
 
     runs = [d["run"] for d in documents]
     started = min(r["started"] for r in runs)
+    # Inputs' run.id values are unique, so a digest of them tells merges apart.
+    digest = hashlib.sha256("\n".join(str(r["id"]) for r in runs).encode()).hexdigest()[:12]
     merged_run = {
-        "id": run_id or f"{started}-merged",
+        "id": run_id or f"{started}-merged-{digest}",
         "started": started,
         "duration_s": round(sum(r.get("duration_s", 0) for r in runs), 6),
         "producer": producer or {"name": "ut-results", "version": _version()},

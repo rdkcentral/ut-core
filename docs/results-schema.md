@@ -101,7 +101,7 @@ The binary's exit code (from `UT_run_tests()`, which `main()` returns) is 0 only
 
 ## Merging
 
-`ut-results merge` combines files into one run-level file. Suites are kept in order and totals are recounted. `run.started` is the earliest start and `run.duration_s` the sum. `run.target`, `run.profile`, `run.commit` and `source` are kept when every input agrees. Packages, measurements and coverage files are concatenated.
+`ut-results merge` combines files into one run-level file. Suites are kept in order and totals are recounted. `run.started` is the earliest start and `run.duration_s` the sum. `run.id` is `--id`, or else the earliest start, `-merged-` and a digest of the inputs' `run.id`s, so merges of different runs never share an id. `run.target`, `run.profile`, `run.commit` and `source` are kept when every input agrees. Packages, measurements and coverage files are concatenated.
 
 ## Commands
 

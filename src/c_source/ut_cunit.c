@@ -479,6 +479,8 @@ void UT_cunit_results_test_complete( const CU_pTest pTest, const CU_pFailureReco
 
     if (pRecord == NULL)
     {
+        /* The outcome can't be recorded, so it can't be shown to have passed. */
+        gFailureLost = true;
         return;
     }
     pRecord->duration = UT_results_now() - pRecord->start;

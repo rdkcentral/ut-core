@@ -34,7 +34,7 @@
 #   - the exit code is nonzero when a test failed or errored, or the -r
 #     file couldn't be written, and 0 only on a clean run: -b, -a, -c,
 #     with and without a results file; a console session that only lists
-#     tests exits 0;
+#     tests exits 0; with GTEST_REPEAT a failure in any repeat fails -b and -a;
 #   - CUnit runs and reports more than 100 suites, every failed init and
 #     cleanup among them included;
 #   - a failed GoogleTest global Environment::SetUp() or TearDown() is a
@@ -169,6 +169,16 @@ for variant in C CPP; do
     if [ "${variant}" = CPP ]; then
         expect_exit 0 "-c ran only the passing suite" \
             sh -c "printf 'S\n2\nR\nM\nQ\n' | timeout 60 '${pair}' -c --no-results"
+        # GTEST_REPEAT=2: TakesTime fails, then passes. The file holds the
+        # last run, but the earlier failure still fails -b and -a.
+        RESULTS_FAIL_FIRST=1 GTEST_REPEAT=2 "${pair}" -b -d 1 -d 3 -r "${OUT}/repeat-${lower}.yaml" >> "${run_log}" 2>&1; got=$?
+        if [ "${got}" != 0 ] && expect_totals "${OUT}/repeat-${lower}.yaml" 1 0 6 0; then
+            pass "CPP: exit ${got} for -b when an earlier repeat failed"
+        else
+            fail "CPP: exit ${got} for -b when an earlier repeat failed, expected nonzero"
+        fi
+        expect_exit 1 "-a when an earlier repeat failed" env RESULTS_FAIL_FIRST=1 GTEST_REPEAT=2 \
+            "${pair}" -a -d 1 -d 3 -l "${OUT}/auto-${lower}" --no-results
     fi
 
     # ut-core's own suite, with -r added to its usual command line.

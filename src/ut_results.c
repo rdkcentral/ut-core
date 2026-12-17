@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <errno.h>
 #include <time.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -78,6 +79,7 @@ static double gStartedMono = 0.0;
 static UT_result_suite_t *gSuites = NULL;
 static int gSuiteCount = 0;
 static int gSuiteCapacity = 0;
+static bool gCollectFailed = false; /* a suite or test couldn't be recorded: never publish the file */
 
 static const char *gLevelNames[] = {
     "UNKNOWN", /* 0 is not a valid group */
@@ -121,6 +123,30 @@ static void releaseResults(void)
     gSuites = NULL;
     gSuiteCount = 0;
     gSuiteCapacity = 0;
+    gCollectFailed = false;
+}
+
+/* Out of memory recording a suite or test: stop collecting, so later tests
+ * are not filed under the wrong suite, and refuse to write a partial file. */
+static void collectFailed(void)
+{
+    if (!gCollectFailed)
+    {
+        UT_LOG_ERROR("Results: out of memory, so the results are incomplete");
+    }
+    gCollectFailed = true;
+}
+
+/* copyString() for text that must not be lost: a failed copy fails collection. */
+static char *copyRequired(const char *szText)
+{
+    char *pCopy = copyString(szText);
+
+    if (pCopy == NULL && szText != NULL)
+    {
+        collectFailed();
+    }
+    return pCopy;
 }
 
 void UT_results_set_filename(const char *szPath)
@@ -241,13 +267,17 @@ void UT_results_add_suite(const char *szName, UT_groupID_t level)
 {
     UT_result_suite_t *pSuite;
 
+    if (gCollectFailed)
+    {
+        return;
+    }
     if (gSuiteCount == gSuiteCapacity)
     {
         int capacity = gSuiteCapacity ? gSuiteCapacity * 2 : 16;
         UT_result_suite_t *pGrown = (UT_result_suite_t *)realloc(gSuites, capacity * sizeof(UT_result_suite_t));
         if (pGrown == NULL)
         {
-            UT_LOG_ERROR("Results: out of memory");
+            collectFailed();
             return;
         }
         gSuites = pGrown;
@@ -255,7 +285,7 @@ void UT_results_add_suite(const char *szName, UT_groupID_t level)
     }
     pSuite = &gSuites[gSuiteCount++];
     memset(pSuite, 0, sizeof(*pSuite));
-    pSuite->name = copyString(szName ? szName : "");
+    pSuite->name = copyRequired(szName ? szName : "");
     pSuite->level = level;
 }
 
@@ -269,6 +299,10 @@ void UT_results_add_test(const char *szName, UT_result_status_t status, double d
     {
         UT_results_add_suite("", UT_TESTS_UNKNOWN);
     }
+    if (gCollectFailed)
+    {
+        return;
+    }
     pSuite = &gSuites[gSuiteCount - 1];
     if (pSuite->count == pSuite->capacity)
     {
@@ -276,18 +310,18 @@ void UT_results_add_test(const char *szName, UT_result_status_t status, double d
         UT_result_test_t *pGrown = (UT_result_test_t *)realloc(pSuite->tests, capacity * sizeof(UT_result_test_t));
         if (pGrown == NULL)
         {
-            UT_LOG_ERROR("Results: out of memory");
+            collectFailed();
             return;
         }
         pSuite->tests = pGrown;
         pSuite->capacity = capacity;
     }
     pTest = &pSuite->tests[pSuite->count++];
-    pTest->name = copyString(szName ? szName : "");
+    pTest->name = copyRequired(szName ? szName : "");
     pTest->status = status;
     pTest->duration_s = duration_s < 0 ? 0 : duration_s;
-    pTest->message = (szMessage && *szMessage) ? copyString(szMessage) : NULL;
-    pTest->location = (szLocation && *szLocation) ? copyString(szLocation) : NULL;
+    pTest->message = (szMessage && *szMessage) ? copyRequired(szMessage) : NULL;
+    pTest->location = (szLocation && *szLocation) ? copyRequired(szLocation) : NULL;
 }
 
 /* Write a YAML double-quoted scalar, escaping anything YAML or a reader could misread. */
@@ -332,30 +366,41 @@ static const char *levelName(UT_groupID_t level)
 /* The file is written beside its final name and renamed over it, so a
  * symlink (or anything else) already at that name is replaced, never
  * followed or truncated; a run that dies part way leaves no half file.
- * Created 0644 (before umask), not fopen's 0666. */
+ * Created 0644 less the umask, not fopen's 0666. The temporary name is
+ * made here rather than by mkstemp(), whose 0600 would need the umask to
+ * widen, and umask() can only be read by changing it for every thread. */
 static char gTempPath[PATH_MAX];
+
+#define UT_RESULTS_TEMP_TRIES (100)
 
 static FILE *openResultsFile(const char *szPath)
 {
     FILE *pFile;
-    mode_t mask;
-    int fd;
+    int fd = -1;
+    unsigned int seed = (unsigned int)getpid() ^ (unsigned int)(UT_results_now() * 1e6);
 
-    if (snprintf(gTempPath, sizeof(gTempPath), "%s.XXXXXX", szPath) >= (int)sizeof(gTempPath))
+    for (int i = 0; i < UT_RESULTS_TEMP_TRIES && fd < 0; i++)
     {
-        gTempPath[0] = '\0';
-        return NULL;
+        seed = seed * 1103515245u + 12345u;
+        if (snprintf(gTempPath, sizeof(gTempPath), "%s.%ld.%08x", szPath, (long)getpid(), seed)
+            >= (int)sizeof(gTempPath))
+        {
+            break;
+        }
+        fd = open(gTempPath, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                  S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+        if (fd < 0 && errno != EEXIST)
+        {
+            break;
+        }
     }
-    fd = mkstemp(gTempPath);
     if (fd < 0)
     {
         gTempPath[0] = '\0';
         return NULL;
     }
-    mask = umask(0);
-    umask(mask);
-    if (fchmod(fd, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH) & ~mask) != 0
-        || (pFile = fdopen(fd, "w")) == NULL)
+    pFile = fdopen(fd, "w");
+    if (pFile == NULL)
     {
         close(fd);
         unlink(gTempPath);
@@ -395,6 +440,10 @@ UT_status_t UT_results_write(void)
     {
         releaseResults();
         return UT_STATUS_OK;
+    }
+    if (gCollectFailed)
+    {
+        return writeFailed();
     }
 
     pFile = openResultsFile(gResultsPath);
