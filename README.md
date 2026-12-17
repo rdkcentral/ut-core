@@ -22,13 +22,18 @@ xts core skills install
 
 ## Scope
 
-To develop a L1, L2 testing suite to support vendor deliverables. This combines API Documentation, Specifications and Tests, delivered without infrastructure and RDK framework requirements.
+ut-core is a C/C++ unit-testing framework for components, libraries and their
+interfaces. It combines API documentation, specifications and tests without
+requiring the RDK runtime or infrastructure. It is not limited to hardware
+interfaces or vendor deliverables.
 
 Please refer to the release notes here :- [RELEASE.md](./RELEASE.md), for information on latest releases.
 
 New to testing in RDK? Start with [Testing from the bottom up](https://github.com/rdkcentral/xts_core/wiki/Testing-from-the-bottom-up): the test levels, the tools, what is expected of you, and how an assistant writes the test plan and suites with you.
 
-## Primary Use Case — HAL Testing
+## Example Use Case — HAL Testing
+
+HAL testing is one application of the framework, not a requirement for using it.
 
 Each HAL uses the `ut-core` framework, which provides all the configuration required to support building and running a common testing environment.
 
@@ -59,8 +64,8 @@ Testing relationship is as follows:-
 
 ```mermaid
 erDiagram
-        HAL }|..|{ hal_ut: triggers
-        hal_ut }|--o{ ut_core: uses
+        component }|..|{ component_tests: triggers
+        component_tests }|--o{ ut_core: uses
 ```
 
 ```bash
@@ -206,16 +211,16 @@ The C variant mocks C functions with the [Fake Function Framework (FFF)](https:/
 #include <ut.h>
 #include <ut_mock.h>
 
-UT_MOCK_VALUE_FUNC(int, hal_open, const char *);   /* fake int hal_open(const char *) */
-UT_MOCK_VOID_FUNC(hal_close, int);
+UT_MOCK_VALUE_FUNC(int, dependency_open, const char *);
+UT_MOCK_VOID_FUNC(dependency_close, int);
 
 void test_open(void)
 {
-    UT_MOCK_RESET(hal_open);
-    UT_MOCK_RETURN(hal_open, 7);
+    UT_MOCK_RESET(dependency_open);
+    UT_MOCK_RETURN(dependency_open, 7);
     code_under_test();
-    UT_MOCK_EXPECT_CALL_COUNT(hal_open, 1);
-    UT_MOCK_EXPECT_ARG_STRING_EQUAL(hal_open, 0, "/dev/sensor");
+    UT_MOCK_EXPECT_CALL_COUNT(dependency_open, 1);
+    UT_MOCK_EXPECT_ARG_STRING_EQUAL(dependency_open, 0, "/dev/sensor");
 }
 ```
 
@@ -228,6 +233,8 @@ The same command also writes `test_<header>.c`: one L1 test placeholder per fake
 For example, from the ut-core repository root:
 
 ```bash
+# Generate mocks and starter tests from the sample C header file.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_mock.sh \
     -f tests/src/c_source/mock_example/example_hal.h \
     -o generated_mocks
@@ -568,18 +575,32 @@ make
 To check the FFF mocking example (including that unmet expectations are reported as failed tests), after building the C self-tests:
 
 ```bash
+# Check both met and intentionally unmet expectations in the C example.
 ./tests/build/bin/test_ut_mock.sh
 ```
 
 The generator regression suite compiles generated C and C++ output, so it needs both variants' downloaded headers (FFF/CUnit/ut-control and googletest 1.15.2). From `scripts`, register the xts alias once and run the focused suite:
 
 ```bash
+# Enter the generator test module.
 cd scripts
+
+# Register its test card under a reusable alias (once).
 xts alias add ./test.xts --name ut-core-generators
+
+# Allocate an isolated output directory for this run.
 export XTS_RUN_DIR=$(mktemp -d)
+
+# Keep temporary files inside the run directory.
 export TMPDIR="$XTS_RUN_DIR/tmp"
+
+# Create that directory before running the checks.
 mkdir -p "$TMPDIR"
+
+# List the available suites and checks.
 xts ut-core-generators test list
+
+# Run the generator regression checks.
 xts ut-core-generators test core
 ```
 

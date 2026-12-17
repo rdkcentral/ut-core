@@ -5,9 +5,43 @@ directory. Generation needs Bash 4 or newer and Perl, but no built test framewor
 The files below are actual generated output, with copyright headers and repetitive
 bodies omitted where noted.
 
-## C: generate from the example HAL
+## C: generate from a header file
+
+The existing sample input is
+[`example_hal.h`](../../tests/src/c_source/mock_example/example_hal.h).
+Its filename and identifiers are retained here to match the checked-in file;
+the generator works with supported C header files, not a particular component
+type. These are its guards, type and function declarations (file comments omitted):
+
+```c
+#ifndef EXAMPLE_HAL_H
+#define EXAMPLE_HAL_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum
+{
+    EXAMPLE_HAL_OK = 0,
+    EXAMPLE_HAL_ERROR
+} exampleHal_status_t;
+
+exampleHal_status_t exampleHal_open(const char *pDeviceName, int *pHandle);
+exampleHal_status_t exampleHal_read(int handle, int *pValue);
+void exampleHal_close(int handle);
+int exampleHal_getVersion(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* EXAMPLE_HAL_H */
+```
 
 ```bash
+# Generate C mocks and starter tests from the sample header file.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_mock.sh \
     -f tests/src/c_source/mock_example/example_hal.h \
     -o generated_mocks/c
@@ -77,6 +111,7 @@ Create `generated_mocks/input`, then save the following as
 `generated_mocks/input/ISensor.h`:
 
 ```bash
+# Create an ignored directory for the sample input header file.
 mkdir -p generated_mocks/input
 ```
 
@@ -99,6 +134,8 @@ public:
 Generate its mock and starter tests:
 
 ```bash
+# Generate C++ mocks and starter tests from the interface header file.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_mock.sh \
     -f generated_mocks/input/ISensor.h \
     -o generated_mocks/cpp
@@ -171,8 +208,13 @@ On a Linux host with the repository's build prerequisites, build and run the C
 example as part of the self-tests:
 
 ```bash
+# Build the C self-tests and regenerate the example's mocks.
 make -C tests VARIANT=C
+
+# Run the handwritten examples in basic reporting mode (-b).
 ./tests/build/bin/run.sh -b
+
+# Check that met and unmet mock expectations are reported correctly.
 ./tests/build/bin/test_ut_mock.sh
 ```
 
@@ -185,8 +227,13 @@ To switch to and run the C++ example, clean the previous variant's build product
 first:
 
 ```bash
+# Remove the previous variant's build products before switching backends.
 make -C tests clean
+
+# Build the C++ self-tests using GoogleTest and GoogleMock.
 make -C tests VARIANT=CPP
+
+# Run the handwritten examples in basic reporting mode (-b).
 ./tests/build/bin/run.sh -b
 ```
 
@@ -206,12 +253,25 @@ Install xts as described in its documentation if it is not already available.
 Register this alias once; on subsequent runs refresh it after changes to the card:
 
 ```bash
+# Enter the directory containing the generator test card.
 cd scripts
+
+# Register the local test card under a machine-wide alias (once).
 xts alias add ./test.xts --name ut-core-generators
+
+# Allocate an isolated directory for this run's outputs.
 export XTS_RUN_DIR=$(mktemp -d)
+
+# Keep temporary files within this run directory.
 export TMPDIR="$XTS_RUN_DIR/tmp"
+
+# Create the temporary-file directory before running checks.
 mkdir -p "$TMPDIR"
+
+# List the suites and generator checks available through the alias.
 xts ut-core-generators test list
+
+# Run the generator regression checks.
 xts ut-core-generators test core
 ```
 

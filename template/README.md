@@ -46,15 +46,16 @@ erDiagram
 
 ## Expectations for Unit Tests
 
-The same consistent layout is expected for all the `HAL` interfaces, this is the directory layout with the relevant .git repositories.
+The same layout can be used for a component API and its tests, with the relevant
+Git repositories kept separate.
 
-The following layout is defined from the TOP Level HAL Interface,
+For example, from a component's top-level API repository:
 
 ```bash
-rdk-components-hal-xxx.git
-├── docs            (-> Documentation for the HAL interface)
-├── include         (-> hal-xxx header files)
-└── ut              (-> [rdk-components-haltest-xxx.git] `component` specific unit test )
+component-api.git
+├── docs            (-> Documentation for the component interface)
+├── include         (-> Public header files)
+└── ut              (-> [component-tests.git] component-specific unit tests)
     ├── docs        (-> `component` testing documentation )
     ├── mocks       (-> generated dependency mocks and starter tests)
     ├── skeletons   (-> `component` interface skeleton files, used to build `linux` )
@@ -64,10 +65,11 @@ rdk-components-hal-xxx.git
 
 ## Template files are available for use
 
-`build_ut.sh` - from the ut-core/template copied to the root directory of the `HAL` Headers directory, this will triggered the clone of the unit testing framework from github.
-`build.sh` - this will be used for the HAL specific unit framework to build, and also clone the core `ut-core` git repository.
+`build_ut.sh` - copied from the template into the component API repository to
+trigger cloning of its test project.
+`build.sh` - builds the component's test project and clones `ut-core` as needed.
 
-Every unit test for the HAL should have the same requirements :-
+The component's test project provides:
 
 - ut/mocks - Dependency mocks and starter tests generated explicitly from interface headers
 - ut/skeletons/src
@@ -80,18 +82,24 @@ C/C++ output, runner integration and commands for the working examples.
 From the downstream `ut` directory, generate C mocks and a test skeleton with:
 
 ```bash
-./ut-core/scripts/autogenerate_mock.sh -f ../include/hal-xxx.h -o mocks
+# Generate C mocks and starter tests from a public header file.
+# -f selects the input header; -o selects the output directory.
+./ut-core/scripts/autogenerate_mock.sh -f ../include/example_api.h -o mocks
 ```
 
-The generator requires Bash 4 or newer and Perl. It writes `mock_hal_xxx.h`, `mock_hal_xxx.c`, `test_hal_xxx.c`, and a copy of the input header. The output stem replaces punctuation such as `-` with `_`.
+The generator requires Bash 4 or newer and Perl. It writes `mock_example_api.h`,
+`mock_example_api.c`, `test_example_api.c`, and a copy of the input header. The
+output stem replaces punctuation such as `-` with `_`.
 
-Add `$(ROOT_DIR)/mocks` to `SRC_DIRS` and `INC_DIRS` in your downstream Makefile. Use the C variant, and declare and call `int register_hal_xxx_tests(void)` in your runner after `UT_init()` and before `UT_run_tests()`. Registration returns 0 on success or -1 on failure. Link your code under test against the generated fakes, not the real implementations of those dependency functions.
+Add `$(ROOT_DIR)/mocks` to `SRC_DIRS` and `INC_DIRS` in your downstream Makefile. Use the C variant, and declare and call `int register_example_api_tests(void)` in your runner after `UT_init()` and before `UT_run_tests()`. Registration returns 0 on success or -1 on failure. Link your code under test against the generated fakes, not the real implementations of those dependency functions.
 
 The test skeleton contains one L1 placeholder per fakeable function. Each resets the mocks and fails with a TODO until you supply fake behaviour, exercise your code, and assert the results and calls. Generation is fixed template expansion; no AI is needed. It preserves conditional declarations and skips unsupported declarations with warnings.
 
 For a C++ pure-virtual interface, use:
 
 ```bash
+# Generate mocks for the Interface class selected by -c.
+# -f selects its header file; -o selects the output directory.
 ./ut-core/scripts/autogenerate_mock.sh -f ../include/interface.h -c Interface -o mocks
 ```
 
