@@ -216,7 +216,29 @@ void test_open(void)
 }
 ```
 
-FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail the test through CUnit like any `UT_ASSERT_*`, and the failure is reported in the log and the results file. A run that completes still exits 0, so runners go on to the next suite. `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
+FFF records calls, so the `UT_MOCK_EXPECT_*` checks go after the code under test. They fail the test through CUnit like any `UT_ASSERT_*`, and the failure is reported in the log and the results file. A run that completes still exits 0, so runners go on to the next suite. `scripts/autogenerate_mock.sh -f <header.h> [-o <dir>]` writes one fake per function in a C header (`mock_<header>.h` / `.c`). See `tests/src/c_source/ut_test_mock.c` for a worked example.
+
+The entry point detects C function APIs versus C++ class interfaces from declarations, not the filename extension. C uses FFF; C++ uses GoogleMock and emits `mock_<class>.h` plus `test_<class>.cpp`. For mixed or ambiguous headers it stops before writing anything and asks for `--language c` or `--language cpp`. Use `-c <Class>` to select a C++ interface. The backend-specific scripts remain available for existing callers.
+
+The same command also writes `test_<header>.c`: one L1 test placeholder per fakeable function, with mock resets and a `register_<header>_tests()` function. Call that registration function after `UT_init()` and before `UT_run_tests()` in your test runner, checking its return value (0 on success, -1 on registration failure). Compile the generated mock `.c` and test `.c` with your code under test using the C variant. No Makefile or `main()` is generated.
+
+For example, from the ut-core repository root:
+
+```bash
+./scripts/autogenerate_mock.sh \
+    -f tests/src/c_source/mock_example/example_hal.h \
+    -o generated_mocks
+```
+
+This writes `mock_example_hal.h`, `mock_example_hal.c`, `test_example_hal.c`, and a copy of `example_hal.h` into `generated_mocks` (the default output directory). The skeleton exports `int register_example_hal_tests(void)` for your runner to declare and call. Add that directory to your test include paths and its two `.c` files to your test sources. Do not link the real implementations of the faked functions into the same test executable.
+
+Each placeholder deliberately fails with a TODO until you replace it with fake configuration, calls to your code under test, and assertions. This is template expansion, not AI-generated test logic. Generation overwrites the output files: move or back up an edited test skeleton before regenerating.
+
+Generation is explicit and does not run as part of the normal framework build. The self-test example is deliberately different: `make -C tests generate-mocks` generates fresh output in `tests/build/generated_mocks`, and the C self-test build invokes that target before compiling. Only its public input header and handwritten test are checked in, not generated mocks. The generated starter tests are compiled but are not registered by the handwritten example.
+
+The generator needs Bash 4 or newer and Perl, but does not need a built framework; compiling its output needs the selected variant's framework headers and libraries. The C backend preserves declaration conditions in both mocks and test registration, and skips unsupported declarations with warnings. The C++ backend supports standard single-line pure-virtual declarations, including `const` and plain `noexcept`; comma-bearing return types need a typedef.
+
+These are mock-specific test skeletons, not provider-independent contract tests. Mock configuration and call-count checks require the mock backend. Tests intended to run against both real and simulated providers should call only the public API, with provider-specific setup outside the shared test body.
 
 CMock was considered and not chosen: it needs Ruby and reports through Unity, so its mocks would need rerouting through CUnit. FFF is one header, needs no code generator at build time, and leaves the reporting to CUnit.
 
@@ -540,9 +562,22 @@ make
 ./bin/ut-tests -b
 ``````
 
-To check the FFF mocking example (including that unmet expectations are reported as failed tests) and the fake generator:
+To check the FFF mocking example (including that unmet expectations are reported as failed tests), after building the C self-tests:
 
 ```bash
 ./tests/build/bin/test_ut_mock.sh
-./scripts/test_autogenerate_fff.sh
 ```
+
+The generator regression suite compiles generated C and C++ output, so it needs both variants' downloaded headers (FFF/CUnit/ut-control and googletest 1.15.2). From `scripts`, register the xts alias once and run the focused suite:
+
+```bash
+cd scripts
+xts alias add ./test.xts --name ut-core-generators
+export XTS_RUN_DIR=$(mktemp -d)
+export TMPDIR="$XTS_RUN_DIR/tmp"
+mkdir -p "$TMPDIR"
+xts ut-core-generators test list
+xts ut-core-generators test core
+```
+
+After changing `scripts/test.xts`, refresh its alias with `xts alias refresh ut-core-generators`. `xts validate scripts/test.xts` validates the card from the repository root.

@@ -85,7 +85,10 @@ function AGT_gmock_class_body()
 # Print the first class name declared in header $1 (best-effort).
 function AGT_gmock_first_class()
 {
-    grep -oP '(^|[^[:alnum:]_])class\s+\K\w+' "$1" | head -n1
+    perl -0777 -ne '
+        s{/\*.*?\*/|//[^\n]*}{}gs;
+        print "$1\n" if /\bclass\s+([A-Za-z_]\w*)/;
+    ' "$1"
 }
 
 # Transform one normalised pure-virtual declaration into a UT_MOCK_METHOD line.
@@ -109,6 +112,9 @@ function AGT_gmock_method_line()
     if echo "$tail" | grep -qw const; then
         specs="(const, override)"
     fi
+    if echo "$tail" | grep -qw noexcept; then
+        specs="${specs/override/noexcept, override}"
+    fi
 
     head="$(echo "$head" | sed -E 's/[[:space:]]+$//')"
     local name="${head##* }"     # last whitespace-delimited token
@@ -128,6 +134,10 @@ function AGT_gmock_method_line()
 
     echo "    UT_MOCK_METHOD(${ret}, ${name}, (${params}), ${specs});"
 }
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+fi
 
 AGT_HEADER=""; AGT_CLASS=""; AGT_OUTDIR="./generated_mocks"
 while getopts ":f:c:o:h" opt; do

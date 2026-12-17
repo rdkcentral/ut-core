@@ -32,7 +32,9 @@
 #*   **
 #*   ** @note  : Emits mock_<header>.h (one UT_MOCK_DECLARE_* per function)
 #*   **          and mock_<header>.c (the matching UT_MOCK_DEFINE_* and a
-#*   **          mock_<header>_reset_all() helper). A declaration under
+#*   **          mock_<header>_reset_all() helper), plus test_<header>.c
+#*   **          with a CUnit test skeleton and suite registration.
+#*   **          A declaration under
 #*   **          #if/#ifdef/#else keeps those conditions in every line made
 #*   **          for it. Comments, other preprocessor lines (and the
 #*   **          include guard), typedefs, struct/enum bodies and static or inline
@@ -58,6 +60,7 @@ function AGT_fff_usage()
     echo "Usage: ./autogenerate_fff.sh -f <header.h> [-o <out_dir>]"
     echo "  -f  Path to the C header whose functions are to be faked (required)"
     echo "  -o  Output directory (default: ./generated_mocks)"
+    echo "  Generates mock_<header>.h/.c and test_<header>.c (overwrites existing files)"
     echo "  -h  Show this usage"
 }
 
@@ -181,6 +184,22 @@ function AGT_fff_parse()
     ' "$1"
 }
 
+# Emit generated lines under the declaration's original conditions.
+function AGT_fff_wrap()
+{
+    local cond="${CONDS[$1]}" n lines i
+    n="${cond%%|*}"; lines="${cond#*|}"
+    if [ "${n}" -gt 0 ]; then
+        printf '%s\n' "${lines//$'\x02'/$'\n'}"
+    fi
+    echo "$2"
+    for ((i = 0; i < n; i++)); do echo "#endif"; done
+}
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+fi
+
 AGT_HEADER=""; AGT_OUTDIR="./generated_mocks"
 while getopts ":f:o:h" opt; do
     case "$opt" in
@@ -210,6 +229,7 @@ fi
 GUARD="MOCK_${STEM^^}_H"
 MOCK_HEADER="${AGT_OUTDIR}/mock_${STEM}.h"
 MOCK_SOURCE="${AGT_OUTDIR}/mock_${STEM}.c"
+TEST_SOURCE="${AGT_OUTDIR}/test_${STEM}.c"
 
 mapfile -t PARSED < <(AGT_fff_parse "${AGT_HEADER}")
 
@@ -251,19 +271,6 @@ function AGT_fff_fake()
     else
         echo "VALUE_FUNC(${ret}, ${name}${args:+, ${args}})"
     fi
-}
-
-# AGT_fff_wrap <index> <line>: print the line under the conditions its
-# declaration had in the header (#ifdef DEVICE_V2 ... #else ... #endif).
-function AGT_fff_wrap()
-{
-    local cond="${CONDS[$1]}" n lines i
-    n="${cond%%|*}"; lines="${cond#*|}"
-    if [ "${n}" -gt 0 ]; then
-        printf '%s\n' "${lines//$'\x02'/$'\n'}"
-    fi
-    echo "$2"
-    for ((i = 0; i < n; i++)); do echo "#endif"; done
 }
 
 # ---- Emit the fake declarations ------------------------------------------
@@ -309,7 +316,55 @@ AGT_fff_copyright "${MOCK_SOURCE}"
     echo "}"
 } >> "${MOCK_SOURCE}"
 
+# ---- Emit the CUnit test skeleton ----------------------------------------
+AGT_fff_copyright "${TEST_SOURCE}"
+{
+    echo "/* Auto-generated CUnit skeleton for ${HEADER_BASENAME}. */"
+    echo "#include <ut.h>"
+    echo "#include \"mock_${STEM}.h\""
+    echo ""
+    for i in "${!FAKES[@]}"; do
+        rest="${FAKES[$i]#*|}"
+        name="${rest%%|*}"
+        AGT_fff_wrap "${i}" "$(cat <<EOF
+static void test_${name}_L1(void)
+{
+    mock_${STEM}_reset_all();
+    /* TODO: configure fake return values or custom handlers. */
+    /* TODO: call the code under test, then check results and recorded calls. */
+    UT_FAIL("TODO: implement test_${name}_L1");
+}
+EOF
+)"
+        echo ""
+    done
+    echo "/* Call this after UT_init() and before UT_run_tests() in your main(). */"
+    echo "int register_${STEM}_tests(void)"
+    echo "{"
+    echo "    UT_test_suite_t *pSuite;"
+    echo ""
+    echo "    pSuite = UT_add_suite_withGroupID(\"[L1 ${STEM} mock]\", NULL, NULL, UT_TESTS_L1);"
+    echo "    if (pSuite == NULL)"
+    echo "    {"
+    echo "        return -1;"
+    echo "    }"
+    for i in "${!FAKES[@]}"; do
+        rest="${FAKES[$i]#*|}"
+        name="${rest%%|*}"
+        AGT_fff_wrap "${i}" "$(cat <<EOF
+    if (UT_add_test(pSuite, "${name}_L1", test_${name}_L1) == NULL)
+    {
+        return -1;
+    }
+EOF
+)"
+    done
+    echo "    return 0;"
+    echo "}"
+} >> "${TEST_SOURCE}"
+
 AGT_SUCCESS "Generated:"
 echo "  fakes    : ${MOCK_HEADER}"
 echo "  defines  : ${MOCK_SOURCE}"
+echo "  test stub: ${TEST_SOURCE}"
 echo "  functions: ${#FAKES[@]} faked, ${SKIPPED} skipped"

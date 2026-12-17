@@ -20,8 +20,8 @@
 /**
  * @file example_hal.h
  * @brief A small C dependency (a sensor HAL) that ut_test_mock.c fakes with
- * FFF. mock_example_hal.h/.c beside it are generated from this header by
- * scripts/autogenerate_fff.sh; regenerate them when it changes.
+ * FFF. The example build generates mock_example_hal.h/.c and a starter
+ * test into tests/build/generated_mocks with scripts/autogenerate_mock.sh.
  */
 
 #ifndef EXAMPLE_HAL_H

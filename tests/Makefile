@@ -31,13 +31,16 @@ ifneq ($(VARIANT),CPP)
 VARIANT = C
 XCFLAGS += -DUT_CUNIT
 SRC_DIRS = $(ROOT_DIR)/src/c_source $(ROOT_DIR)/src
+MOCK_GEN_DIR = $(ROOT_DIR)/build/generated_mocks
+SRC_DIRS += $(MOCK_GEN_DIR)
 INC_DIRS := $(ROOT_DIR)/include
 INC_DIRS += $(ROOT_DIR)/../include
+INC_DIRS += $(MOCK_GEN_DIR)
 HEADER_FILE=$(ROOT_DIR)/../include/ut_cunit.h
 USAGE_FILE=$(ROOT_DIR)/../tests/src/c_source/ut_test_assert.c
 # Every ut_mock.h macro must be used by the FFF example or its generated fakes
 MOCK_HEADER_FILE=$(ROOT_DIR)/../include/ut_mock.h
-MOCK_USAGE_FILES=$(ROOT_DIR)/src/c_source/ut_test_mock.c $(wildcard $(ROOT_DIR)/src/c_source/mock_example/mock_*)
+MOCK_USAGE_FILES=$(ROOT_DIR)/src/c_source/ut_test_mock.c $(wildcard $(MOCK_GEN_DIR)/mock_*)
 else
 VARIANT = CPP
 SRC_DIRS = $(ROOT_DIR)/src/cpp_source $(ROOT_DIR)/src
@@ -74,13 +77,13 @@ NC='\033[0m'
 # place: a stray file or directory sharing a target name must not stop the recipe
 # from running.
 .PHONY: all build run rebuild framework list clean cleanall \
-        check_macros check_makefile_flags
+        check_macros check_makefile_flags generate-mocks
 
 # check_makefile_flags runs first: it is static, and a flag typo is cheaper to
 # hear about now than after a full framework build
 all: check_makefile_flags framework check_macros
 
-build:
+build: generate-mocks
 	@${ECHOE} ${GREEN}Build [$@] ${NC}
 	@make -C ../ test TARGET=$(TARGET) VARIANT=${VARIANT}
 
@@ -91,7 +94,7 @@ run: build
 
 rebuild: clean build
 
-framework:
+framework: generate-mocks
 	make -C ../ framework TARGET=$(TARGET) VARIANT=${VARIANT}
 	@${ECHOE} ${GREEN}Copy Assets to [${BIN_DIR}/assets] ${NC}
 	@mkdir -p ${BIN_DIR}/assets
@@ -117,7 +120,13 @@ cleanall:
 	@make -C ../ cleanall TARGET=$(TARGET) VARIANT=${VARIANT}
 
 # Target to check macro usage using Python script
-check_macros:
+generate-mocks:
+ifneq ($(VARIANT),CPP)
+	@bash $(ROOT_DIR)/../scripts/autogenerate_mock.sh \
+		-f $(ROOT_DIR)/src/c_source/mock_example/example_hal.h -o $(MOCK_GEN_DIR)
+endif
+
+check_macros: generate-mocks
 	@echo "Running macro usage check..."
 	@$(PYTHON_SCRIPT) $(HEADER_FILE) $(USAGE_FILE)
 ifneq ($(MOCK_HEADER_FILE),)
