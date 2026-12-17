@@ -149,6 +149,13 @@ run_command "! ./autogenerate_fff.sh -f ${TMP}/missing.h > /dev/null 2>&1"
 # The public entry point detects declarations, not the header extension.
 run_command "bash ./autogenerate_mock.sh -f ${TMP}/fixture_api.h -o ${TMP}/public > /dev/null"
 run_command "test -f '${TMP}/public/mock_fixture_api.c' -a -f '${TMP}/public/test_fixture_api.c'"
+cat > "${TMP}/c_identifiers.h" <<'HDR'
+int api_read(int class, int namespace, int template);
+int namespace(void);
+int template(int class);
+HDR
+run_command "bash ./autogenerate_mock.sh -f ${TMP}/c_identifiers.h -o ${TMP}/c-identifiers > /dev/null"
+expect_line "${TMP}/c-identifiers/mock_c_identifiers.h" 'UT_MOCK_DECLARE_VALUE_FUNC(int, api_read, int, int, int);'
 cat > "${TMP}/fixture_interface.h" <<'HDR'
 #ifndef FIXTURE_INTERFACE_H
 #define FIXTURE_INTERFACE_H
@@ -182,6 +189,8 @@ run_command "test -f '${FW}/fff/fff.h' -a -d '${FW}/CUnit-2.1-3/CUnit/Headers' -
 run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT -c '$C' -o '${TMP}/mock_fixture_api.o' \
   -I'${UT_CORE_DIR}/include' -I'${FW}/fff' -I'${FW}/CUnit-2.1-3/CUnit/Headers' -I'${FW}/ut-control/include'"
 run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT -c '$T' -o '${TMP}/test_fixture_api.o' \
+  -I'${UT_CORE_DIR}/include' -I'${FW}/fff' -I'${FW}/CUnit-2.1-3/CUnit/Headers' -I'${FW}/ut-control/include'"
+run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT -c '${TMP}/c-identifiers/mock_c_identifiers.c' -o '${TMP}/c_identifiers.o' \
   -I'${UT_CORE_DIR}/include' -I'${FW}/fff' -I'${FW}/CUnit-2.1-3/CUnit/Headers' -I'${FW}/ut-control/include'"
 GTEST="${FW}/gtest/linux/googletest-1.15.2"
 run_command "g++ -std=c++14 -Wall -Wextra -Werror -c '${TMP}/cpp/test_ifixture.cpp' -o '${TMP}/test_ifixture.o' \

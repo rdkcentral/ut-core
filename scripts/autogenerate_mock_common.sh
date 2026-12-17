@@ -50,7 +50,12 @@ AGT_generator_options()
             $s =~ s{/\*.*?\*/|//[^\n]*}{}gs;
             $s =~ s/extern\s*"C"//g;
             $s =~ s/"(?:\\.|[^"\\])*"//g;
-            exit($s =~ /\b(?:class|namespace|template)\b|::/ ? 0 : 1);
+            exit($s =~ /
+                \bclass\s+[A-Za-z_]\w*\s*(?:final\s*)?[{:;]
+                | \bnamespace\s*(?:[A-Za-z_]\w*(?:::\w+)*\s*)?[{=]
+                | \btemplate\s*<
+                | ::
+            /x ? 0 : 1);
         ' "${AGT_HEADER}"; then
             cpp=1
         fi
