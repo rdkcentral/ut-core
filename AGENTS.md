@@ -283,6 +283,16 @@ Mock classes register and run like any other gtest suite (`UT_ADD_TEST_TO_GROUP`
 
 ---
 
+## Stateful emulator generation (C and C++)
+
+`scripts/autogenerate_emulator.sh -f <header> [-o <dir>] [--language c|cpp] [-c <Class>]` generates an editable standalone shared-library project with CMake, not inferred API behaviour or test code. C uses persistent library state; C++ uses per-instance state and `factory_<header>.h` (`create_<Class>()` / `destroy_<Class>()`). State/reset controls live in `emulator_<header>.h`. API handlers abort until implemented from a behaviour specification. Shared contract tests use only the public API/factory, with provider-specific setup outside the test body; real C++ providers must implement the same factory contract and use compatible ABIs.
+
+Generation requires Bash 4+/Perl. Builds require CMake 3.12+, C11 or C++17, with no ut-core/mocking-framework runtime dependency. Only the input header is copied; set `EMULATOR_API_INCLUDE_DIR` for dependencies. Existing output files are never overwritten. The default `generated_emulators` output is ignored; move maintained implementations into a tracked provider directory. C supports the mock parser's plain function subset and conditions, rejecting unsupported external signatures; C++ supports global non-derived classes, single-line pure-virtual methods, `const` and plain `noexcept`. Namespace/inheritance, conditional members/noexcept, pure-virtual destructors and comma-bearing return types are unsupported. Examples: `tests/src/c_source/mock_example/example_hal.h`, `tests/src/cpp_source/mock_example/example_sensor.h`. See README for the full workflow.
+
+Generator tests live under `scripts/test.xts` (alias `ut-core-generators`): `test core --mocks` or `test core --emulators` from `scripts`, with a fresh exported `XTS_RUN_DIR` and `TMPDIR` per run. Refresh the alias after editing the card. The emulator suite builds and runs shared-library/control clients and tests the same public contract against edited emulators and alternative providers.
+
+---
+
 ## 6. KVP Profile System (ut_kvp_profile.h)
 
 The KVP profile system allows tests to load device-specific configuration from YAML or JSON files at runtime. This is used to parameterize tests with platform-specific expected values (e.g., number of audio ports, supported video formats). `ut_kvp_profile.h` includes `ut.h` and `ut_kvp.h` (the latter from ut-control).

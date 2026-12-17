@@ -252,6 +252,50 @@ These are mock-specific test skeletons, not provider-independent contract tests.
 
 CMock was considered and not chosen: it needs Ruby and reports through Unity, so its mocks would need rerouting through CUnit. FFF is one header, needs no code generator at build time, and leaves the reporting to CUnit.
 
+#### Stateful emulator scaffolds (C and C++)
+
+`scripts/autogenerate_emulator.sh` generates an editable shared-library provider project, separate from mock generation. It uses the same optional `--language c|cpp`, `-f`, `-o`, and C++ `-c <Class>` options. Language detection and ambiguity errors are the same as for mocks.
+
+Generate and build the C example from the repository root:
+
+```bash
+./scripts/autogenerate_emulator.sh \
+    -f tests/src/c_source/mock_example/example_hal.h \
+    -o generated_emulators/c
+cmake -S generated_emulators/c -B generated_emulators/c/build
+cmake --build generated_emulators/c/build
+```
+
+For the C++ example:
+
+```bash
+./scripts/autogenerate_emulator.sh \
+    -f tests/src/cpp_source/mock_example/example_sensor.h \
+    -o generated_emulators/cpp
+cmake -S generated_emulators/cpp -B generated_emulators/cpp/build
+cmake --build generated_emulators/cpp/build
+```
+
+| Output | C | C++ |
+| --- | --- | --- |
+| Public API | Copy of the input header | Copy of the input interface header |
+| Editable implementation | `emulator_<header>.c` | `emulator_<header>.cpp` |
+| State and reset controls | `emulator_<header>.h`; one state per loaded library | `emulator_<header>.h`; independent state per instance |
+| Provider factory | Existing API entry points | `factory_<header>.h`, declaring `create_<Class>()` and `destroy_<Class>()` |
+| Build | `CMakeLists.txt`, C11 shared library | `CMakeLists.txt`, C++17 shared library |
+
+The target/library name is `emulator_<header>` (for example `emulator_example_hal`). CMake produces `.so` on Linux or `.dylib` on macOS. Generation needs Bash 4+ and Perl; building needs CMake 3.12+ and a C/C++ compiler. The generated library has no ut-core, CUnit, FFF or GoogleMock runtime dependency. Only the input header is copied: pass `-DEMULATOR_API_INCLUDE_DIR=/path/to/api/includes` to CMake for sibling header dependencies, and add any required library dependencies to the generated build configuration.
+
+**This is a scaffold, not inferred emulation behaviour.** Every unimplemented API handler increments a call counter and then aborts, rather than silently returning a successful-looking value. Replace those bodies with behaviour from the API specification and extend the state structure with handles, configuration, readings and lifecycle transitions. Pointer outputs, ownership, errors, persistence and thread safety are not inferred. The initial counter/state controls are not synchronized.
+
+`emulator_<header>_get_state()` and `emulator_<header>_reset()` expose mutable provider state for emulator-specific setup. In C++ they take the interface pointer returned by this provider's factory; do not pass an instance from a different provider. The reset helper zeroes the state; adapt it when adding resources that need cleanup. These controls are not part of the shared API contract.
+
+To share tests with a real implementation, include only the public API (and the factory header for C++), then link the same test source against either provider. Real C++ providers must implement the same factory/destructor contract, or supply an adapter, and use compatible compiler/runtime ABIs. Create and destroy an instance through the same provider. Keep emulator setup and controls outside the shared test body. Swapping libraries does not by itself guarantee matching semantics.
+
+The generator refuses to overwrite existing output files, protecting handwritten behaviour. Generate once into a maintained provider directory, or move the scaffold there before implementing it; the default `generated_emulators` directory is ignored by Git. It does not generate tests or a test runner.
+
+The initial supported C subset matches the mock parser (plain function declarations, up to 20 arguments, including conditional declarations); static/inline helpers are ignored, and unsupported external signatures are rejected rather than silently omitted. C++ supports global, non-derived interface classes with separately listed single-line pure-virtual methods, including `const` and plain `noexcept`. Namespaced/inherited interfaces, conditional members, pure-virtual destructors, conditional `noexcept`, and comma-bearing return types are not supported; use a typedef for the latter.
+
 ### Build the target `arm` environment with C language
 
 The toolchain must be sourced as above, once sources though swapping between linux & arm is possible as required.
@@ -579,7 +623,7 @@ To check the FFF mocking example (including that unmet expectations are reported
 ./tests/build/bin/test_ut_mock.sh
 ```
 
-The generator regression suite compiles generated C and C++ output, so it needs both variants' downloaded headers (FFF/CUnit/ut-control and googletest 1.15.2). From `scripts`, register the xts alias once and run the focused suite:
+The generator regression suite compiles generated mock output and builds/runs C/C++ emulator projects. Mock checks need both variants' downloaded headers (FFF/CUnit/ut-control and googletest 1.15.2); emulator checks need CMake and C/C++ compilers but no test frameworks. From `scripts`, register the xts alias once and run the focused suite:
 
 ```bash
 # Enter the generator test module.
@@ -603,5 +647,7 @@ xts ut-core-generators test list
 # Run the generator regression checks.
 xts ut-core-generators test core
 ```
+
+For only the affected generator, use `xts ut-core-generators test core --mocks` or `xts ut-core-generators test core --emulators`. Emulator checks cover fail-fast placeholders, state isolation/reset, conditional C exports, overwrite protection, and the same public-interface test linked against an edited emulator and an alternative provider.
 
 After changing `scripts/test.xts`, refresh its alias with `xts alias refresh ut-core-generators`. `xts validate scripts/test.xts` validates the card from the repository root.

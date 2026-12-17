@@ -66,6 +66,7 @@ function AGT_gmock_copyright()
 function AGT_gmock_class_body()
 {
     local header="$1" cls="$2"
+    perl -0777 -pe 's{/\*.*?\*/}{my $c = $&; $c =~ s/[^\n]/ /g; $c}gse; s{//[^\n]*}{}g' "$header" |
     awk -v cls="$cls" '
         # Detect the start of the target class: "class <cls>" possibly with bases.
         !inClass && $0 ~ ("(^|[^[:alnum:]_])class[[:space:]]+" cls "([^[:alnum:]_]|$)") {
@@ -79,7 +80,7 @@ function AGT_gmock_class_body()
             if (!started && n > 0) { started = 1 }
             if (started && depth <= 0) { exit }
         }
-    ' "$header"
+    '
 }
 
 # Print the first class name declared in header $1 (best-effort).

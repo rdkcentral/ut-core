@@ -195,6 +195,8 @@ run_command "gcc -Wall -Wextra -Werror -DUT_CUNIT -c '${TMP}/c-identifiers/mock_
 GTEST="${FW}/gtest/linux/googletest-1.15.2"
 run_command "g++ -std=c++14 -Wall -Wextra -Werror -c '${TMP}/cpp/test_ifixture.cpp' -o '${TMP}/test_ifixture.o' \
   -I'${UT_CORE_DIR}/include' -I'${GTEST}/googletest/include' -I'${GTEST}/googlemock/include' -I'${FW}/ut-control/include'"
+run_command "g++ -std=c++14 -Wall -Wextra -Werror -c '${UT_CORE_DIR}/tests/src/cpp_source/ut_test_gmock.cpp' -o '${TMP}/cpp_example.o' \
+  -I'${UT_CORE_DIR}/include' -I'${GTEST}/googletest/include' -I'${GTEST}/googlemock/include' -I'${FW}/ut-control/include'"
 
 # Declarations under #if/#ifdef/#else keep their conditions: one fake per
 # branch, and the output compiles whichever branch the defines pick
