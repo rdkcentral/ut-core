@@ -62,25 +62,47 @@ function AGT_gmock_copyright()
 }
 
 # Extract the body (between the outermost { }) of class $2 from header file $1.
-# Prints the class body lines to stdout.
+# Pass "global" as $3 to require a global, non-derived class definition.
 function AGT_gmock_class_body()
 {
     local header="$1" cls="$2"
-    perl -0777 -pe 's{/\*.*?\*/}{my $c = $&; $c =~ s/[^\n]/ /g; $c}gse; s{//[^\n]*}{}g' "$header" |
-    awk -v cls="$cls" '
-        # Detect the start of the target class: "class <cls>" possibly with bases.
-        !inClass && $0 ~ ("(^|[^[:alnum:]_])class[[:space:]]+" cls "([^[:alnum:]_]|$)") {
-            inClass = 1
+    perl -0777 -e '
+        my ($cls, $global) = (shift, shift);
+        my $source = <>;
+        $source =~ s{("(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27)|/\*.*?\*/|//[^\n]*}{
+            my $text = $&;
+            $text =~ s/[^\n]/ /g unless defined $1;
+            $text;
+        }gse;
+        my $masked = $source;
+        $masked =~ s{"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27}{" " x length($&)}ge;
+        my $depth = 0;
+        while ($masked =~ /\bclass\s+\Q$cls\E\b([^;{}]*)([;{])|([{}])/g) {
+            my ($suffix, $end, $brace) = ($1, $2, $3);
+            if (defined $brace) {
+                $depth += $brace eq "{" ? 1 : -1;
+                next;
+            }
+            next if $end eq ";";
+            if ($global && $depth) {
+                ++$depth;
+                next;
+            }
+            die "Error: selected emulator interface must be non-derived.\n"
+                if $global && $suffix =~ /:/;
+            my $start = pos($masked);
+            my $level = 1;
+            while ($masked =~ /[{}]/g) {
+                $level += $& eq "{" ? 1 : -1;
+                if (!$level) {
+                    print substr($source, $start, $-[0] - $start);
+                    exit 0;
+                }
+            }
+            die "Error: unclosed class definition for $cls.\n";
         }
-        inClass {
-            # Track brace depth so we stop at the matching closing brace.
-            n = gsub(/{/, "{"); m = gsub(/}/, "}");
-            if (started) print
-            depth += n - m
-            if (!started && n > 0) { started = 1 }
-            if (started && depth <= 0) { exit }
-        }
-    '
+        die "Error: no global class definition found for $cls.\n" if $global;
+    ' "$cls" "${3:-}" "$header"
 }
 
 # Print the first class name declared in header $1 (best-effort).

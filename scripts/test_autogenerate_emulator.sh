@@ -205,12 +205,85 @@ for provider in "${CPP_LIB}" "${TMP}/real_sensor_cpp.so"; do
     check "run the C++ contract against either provider" "${TMP}/cpp_contract"
 done
 
+cp "${TMP}/sensor_interface.h" "${TMP}/large_interface.h"
+printf '%1048576s\n' '' >> "${TMP}/large_interface.h"
+check "extract a class without SIGPIPE from a large header" bash ./autogenerate_emulator.sh \
+    -f "${TMP}/large_interface.h" -o "${TMP}/large"
+check "build a scaffold from a large header" build "${TMP}/large"
+
+cat > "${TMP}/selected_interface.h" <<'HDR'
+class ISelected;
+namespace helpers
+{
+    class Base {};
+    class Derived : public Base {};
+    class ISelected
+    {
+    public:
+        virtual ~ISelected() = 0;
+        virtual void check() noexcept(false) = 0;
+    };
+}
+class ISelected
+{
+public:
+    virtual ~ISelected() = default;
+    virtual int read() const = 0;
+};
+HDR
+check "ignore unrelated unsupported helpers when selecting a global interface" bash ./autogenerate_emulator.sh \
+    -f "${TMP}/selected_interface.h" -c ISelected -o "${TMP}/selected"
+check "build only the selected global interface" build "${TMP}/selected"
+
+cat > "${TMP}/variadic_interface.h" <<'HDR'
+class ILogger
+{
+public:
+    virtual ~ILogger() = default;
+    virtual void log(const char *format, ...) = 0;
+    virtual void notify(...) = 0;
+    virtual void reset(void) = 0;
+};
+HDR
+check "generate variadic C++ methods" bash ./autogenerate_emulator.sh \
+    -f "${TMP}/variadic_interface.h" -o "${TMP}/variadic"
+check "compile variadic and void parameter lists without invalid attributes" build "${TMP}/variadic"
+
 printf 'int variadic(const char *format, ...);\n' > "${TMP}/unsupported.h"
 check "reject unsupported C exports" reject -f "${TMP}/unsupported.h" -o "${TMP}/unsupported"
 check "leave no partial C project" test ! -e "${TMP}/unsupported"
-printf 'namespace device { class ISensor {}; }\n' > "${TMP}/namespace.h"
-check "reject unsupported namespaced interfaces" reject --language cpp -f "${TMP}/namespace.h" -o "${TMP}/namespace"
+cat > "${TMP}/namespace.h" <<'HDR'
+namespace device
+{
+class ISensor
+{
+public:
+    virtual ~ISensor() = default;
+    virtual int read() = 0;
+};
+}
+HDR
+check "reject unsupported namespaced interfaces" reject --language cpp -f "${TMP}/namespace.h" -c ISensor -o "${TMP}/namespace"
 check "leave no partial C++ project" test ! -e "${TMP}/namespace"
+cat > "${TMP}/derived_interface.h" <<'HDR'
+class Base {};
+class IDerived : public Base
+{
+public:
+    virtual ~IDerived() = default;
+    virtual int read() = 0;
+};
+HDR
+check "reject selecting a derived interface" reject -f "${TMP}/derived_interface.h" \
+    -c IDerived -o "${TMP}/derived"
+check "leave no derived-interface project" test ! -e "${TMP}/derived"
+for method in 'virtual void read() noexcept(false) = 0;' 'virtual ~IUnsupported() = 0;'; do
+    printf 'class IUnsupported\n{\npublic:\n    %s\n    virtual int state() = 0;\n};\n' "${method}" \
+        > "${TMP}/unsupported_interface.h"
+    check "reject unsupported signatures on the selected interface" reject \
+        -f "${TMP}/unsupported_interface.h" -o "${TMP}/unsupported-cpp"
+    check "leave no unsupported-signature project" test ! -e "${TMP}/unsupported-cpp"
+done
 cat > "${TMP}/multiline.h" <<'HDR'
 class IMultiline
 {

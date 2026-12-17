@@ -48,16 +48,15 @@ else
         echo "Error: -c must name a plain C++ interface class." >&2
         exit 1
     fi
-    # Do not silently drop conditional or inherited pure-virtual methods.
+    body="$(AGT_gmock_class_body "${AGT_HEADER}" "${AGT_CLASS}" global)"
+    # Validate the selected interface, not unrelated helpers in its header.
     if perl -0777 -e '
         local $/; my $s = <>;
-        $s =~ s{/\*.*?\*/|//[^\n]*}{}gs;
-        exit($s =~ /\bnamespace\b|\bclass\s+\w+\s*:|noexcept\s*\(|virtual\s*~\w+\s*\([^)]*\)\s*=\s*0/ ? 0 : 1);
-    ' "${AGT_HEADER}"; then
-        echo "Error: emulator interfaces must be global, non-derived classes without conditional noexcept or pure-virtual destructors." >&2
+        exit($s =~ /noexcept\s*\(|virtual\s*~\w+\s*\([^)]*\)\s*=\s*0/ ? 0 : 1);
+    ' <<< "${body}"; then
+        echo "Error: selected emulator interface has conditional noexcept or a pure-virtual destructor." >&2
         exit 1
     fi
-    body="$(AGT_gmock_class_body "${AGT_HEADER}" "${AGT_CLASS}")"
     if grep -qE '^[[:space:]]*#' <<< "${body}"; then
         echo "Error: conditional C++ interface members are not supported." >&2
         exit 1
@@ -82,7 +81,7 @@ else
                     $part .= $ch;
                 }
                 push @args, $part if $part =~ /\S/;
-                @args = map { s/^\s+|\s+$//g; $_ eq "void" ? $_ : "[[maybe_unused]] $_" } @args;
+                @args = map { s/^\s+|\s+$//g; /^(?:void|\.\.\.)$/ ? $_ : "[[maybe_unused]] $_" } @args;
                 $specs =~ s/, / /g;
                 print "    $ret $name(" . join(", ", @args) . ") $specs\n";
             } else { exit 1; }
