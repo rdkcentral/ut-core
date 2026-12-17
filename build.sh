@@ -53,30 +53,65 @@ GTEST_LIB_DIR=${MY_DIR}/build/${TARGET}/cpp_libs
 GTEST_VERSION=1.15.2
 CUNIT_ARCHIVE=CUnit-2.1-3.tar.bz2
 CUNIT_DOWNLOAD_URL="https://downloads.sourceforge.net/project/cunit/CUnit/2.1-3/${CUNIT_ARCHIVE}"
+# FFF (Fake Function Framework, MIT) gives the C variant its mocking
+# (include/ut_mock.h). One header, pinned to a release and checked by hash.
+FFF_VERSION=v1.1
+FFF_SHA256=61daabe2b8897b5b84a2486d295f7401009f7b805f7031fe3c8b174dd7646d40
+FFF_DIR=${FRAMEWORK_DIR}/fff
+FFF_BASE_URL="https://raw.githubusercontent.com/meekrosoft/fff/${FFF_VERSION}"
 
-download_cunit()
+# download_file <url> <output path>: curl, falling back to wget
+download_file()
 {
-    local archive_path="${FRAMEWORK_DIR}/${CUNIT_ARCHIVE}"
+    local url="$1" output="$2"
 
-    mkdir -p "${FRAMEWORK_DIR}"
-    rm -f "${archive_path}"
-    echo "Downloading CUnit from ${CUNIT_DOWNLOAD_URL}"
+    mkdir -p "$(dirname "${output}")"
+    rm -f "${output}"
+    echo "Downloading ${url}"
 
     if command -v curl > /dev/null 2>&1 && \
        curl --fail --insecure --location --retry 3 --connect-timeout 20 \
-           --output "${archive_path}" "${CUNIT_DOWNLOAD_URL}"; then
+           --output "${output}" "${url}"; then
         return 0
     fi
 
-    rm -f "${archive_path}"
+    rm -f "${output}"
     if command -v wget > /dev/null 2>&1 && \
        wget --no-check-certificate --tries=3 --timeout=20 \
-           --output-document="${archive_path}" "${CUNIT_DOWNLOAD_URL}"; then
+           --output-document="${output}" "${url}"; then
         return 0
     fi
 
-    echo "Unable to download ${CUNIT_ARCHIVE}. Install curl or wget and check network access." >&2
+    rm -f "${output}"
+    echo "Unable to download ${url}. Install curl or wget and check network access." >&2
     return 1
+}
+
+download_cunit()
+{
+    download_file "${CUNIT_DOWNLOAD_URL}" "${FRAMEWORK_DIR}/${CUNIT_ARCHIVE}"
+}
+
+# Fetch fff.h and its licence into framework/fff, and refuse a header whose
+# hash does not match the pinned release.
+download_fff()
+{
+    if ! command -v sha256sum > /dev/null 2>&1; then
+        echo "ERROR: sha256sum is required to verify FFF (fff.h). Install coreutils." >&2
+        return 1
+    fi
+    if ! download_file "${FFF_BASE_URL}/fff.h" "${FFF_DIR}/fff.h.download" || \
+       ! download_file "${FFF_BASE_URL}/LICENSE" "${FFF_DIR}/LICENSE"; then
+        echo "ERROR: could not fetch FFF ${FFF_VERSION}; C mocking (ut_mock.h) needs it." >&2
+        return 1
+    fi
+    if ! echo "${FFF_SHA256}  ${FFF_DIR}/fff.h.download" | sha256sum --check --status; then
+        rm -f "${FFF_DIR}/fff.h.download"
+        echo "ERROR: fff.h ${FFF_VERSION} does not match its pinned SHA-256; refusing it." >&2
+        return 1
+    fi
+    mv "${FFF_DIR}/fff.h.download" "${FFF_DIR}/fff.h"
+    echo "FFF ${FFF_VERSION} installed in ${FFF_DIR}"
 }
 
 pushd ${MY_DIR} > /dev/null
@@ -93,6 +128,10 @@ if [[ ! -d "${FRAMEWORK_DIR}/CUnit-2.1-3" && "${VARIANT}" == "C" ]]; then
     echo "Patching Complete"
 else
     mkdir -p ${FRAMEWORK_DIR}
+fi
+# Fetch FFF for C mocking
+if [[ ! -f "${FFF_DIR}/fff.h" && "${VARIANT}" == "C" ]]; then
+    download_fff
 fi
 popd > /dev/null # ${MY_DIR}
 

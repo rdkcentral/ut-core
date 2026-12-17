@@ -95,7 +95,7 @@ typedef enum {
 |-----------|-------------|
 | `UT_status_t UT_init(int argc, char** argv)` | Initialize framework; parse CLI flags and start up the system. Must be called first from `main()`. Also prints the `UT CORE Version`. |
 | `void UT_exit(void)` | Release resources (closes the KVP profile via `ut_kvp_profile_close()`). Called automatically at the end of `UT_run_tests()` on the **success path** of both backends. Caveat (CUnit path): `UT_run_tests()` returns early on suite/test registration failure or a post-run CUnit error *without* reaching `UT_exit()` (`src/c_source/ut_cunit.c`), so a KVP profile opened via `-p` may remain open — call `UT_exit()` explicitly on those error returns. |
-| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` on success. Caveat (CUnit path): on suite/test **registration** failure (`gRegisterFailed`) it still returns `UT_STATUS_OK` as long as `CU_get_error()` is `CUE_SUCCESS` (`src/c_source/ut_cunit.c`) — a successful return does not by itself prove every suite/test registered, so check the logs/registration result too. |
+| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` when the run completed, even if tests failed (by design: pass/fail is read from the log and the results file, so runners such as ut-raft go on to the next suite). Caveat (CUnit path): on suite/test **registration** failure (`gRegisterFailed`) it still returns `UT_STATUS_OK` as long as `CU_get_error()` is `CUE_SUCCESS` (`src/c_source/ut_cunit.c`) — a successful return does not by itself prove every suite/test registered, so check the logs/registration result too. |
 
 ---
 
@@ -166,6 +166,24 @@ All `_FATAL` macros record failure and **abort the current test**.
 | `UT_ASSERT_LOG_FATAL(value, message)` | expression, string | Assert truthy; always logs, abort on fail |
 
 > Note: there is no `UT_PASS_FATAL` macro in the C path -- that macro exists only in the C++ (GTest) path.
+
+### Mocking macros (C path -- FFF backend)
+
+`include/ut_mock.h` wraps the Fake Function Framework (FFF, `framework/fff/fff.h`, fetched by `build.sh` at a pinned, SHA-256-checked release). Include it explicitly; `ut.h` does not. ut-core defines FFF's globals (`src/c_source/ut_mock.c`). FFF records calls, so checks come after the code under test; every check fails through `UT_ASSERT_*`/`UT_FAIL` (CUnit). Arguments and calls are numbered from 0.
+
+| Macro | Purpose |
+|---|---|
+| `UT_MOCK_VALUE_FUNC(ret, name, argtypes...)`, `UT_MOCK_VOID_FUNC(name, argtypes...)` | Declare and define a fake in one file (types only, no names; none for `(void)`) |
+| `UT_MOCK_DECLARE_VALUE_FUNC` / `UT_MOCK_DEFINE_VALUE_FUNC`, `UT_MOCK_DECLARE_VOID_FUNC` / `UT_MOCK_DEFINE_VOID_FUNC` | Same, split across a shared header and one .c |
+| `UT_MOCK_RESET(name)`, `UT_MOCK_RESET_HISTORY()` | Clear a fake; clear the cross-fake call order |
+| `UT_MOCK_RETURN(name, v)`, `UT_MOCK_RETURN_SEQ(name, arr, len)` | Program return values |
+| `UT_MOCK_INVOKE(name, fn)`, `UT_MOCK_INVOKE_SEQ(name, arr, len)` | Run a custom function in place of the fake (out-params, side effects) |
+| `UT_MOCK_CALL_COUNT(name)`, `UT_MOCK_ARG(name, n)`, `UT_MOCK_ARG_HISTORY(name, n, call)` | Read what happened |
+| `UT_MOCK_EXPECT_CALL_COUNT(name, c)`, `UT_MOCK_EXPECT_NOT_CALLED(name)`, `UT_MOCK_EXPECT_CALLED_AT_LEAST/AT_MOST(name, c)` | Call-count expectations |
+| `UT_MOCK_EXPECT_ARG_EQUAL/ARG_PTR_EQUAL/ARG_STRING_EQUAL(name, n, v)`, `UT_MOCK_EXPECT_NTH_ARG_EQUAL(name, call, n, v)` | Argument expectations (last call / a given call) |
+| `UT_MOCK_EXPECT_CALL_ORDER(index, name)` | `name` was call `index` across all fakes |
+
+**Autogeneration.** `scripts/autogenerate_fff.sh -f <header.h> [-o <dir>]` emits `mock_<header>.h` (one `UT_MOCK_DECLARE_*` per function) and `mock_<header>.c` (definitions plus `mock_<header>_reset_all()`). It skips, with a warning, static/inline, variadic, array-parameter and function-pointer declarations. Worked example: `tests/src/c_source/ut_test_mock.c` (fakes generated from `mock_example/example_hal.h`); `tests/src/test_ut_mock.sh` checks that met expectations pass, and that each unmet one is reported as a failed test in the log and the JUnit XML while the completed run still exits 0 (`UT_MOCK_EXAMPLE_UNMET=1` registers the failing suite); `scripts/test_autogenerate_fff.sh` checks the generator. **Why FFF, not CMock:** CMock needs Ruby and reports through Unity; FFF is one header and leaves reporting to CUnit.
 
 ---
 
@@ -244,7 +262,7 @@ Non-`_FATAL` use GTest `EXPECT_*` (continue on failure).
 
 ### Mocking macros (C++ path -- GoogleMock backend)
 
-`ut_gmock.h` wraps GoogleMock so C++ tests can mock an interface under test using `UT_`-prefixed macros, without including `<gmock/gmock.h>` directly. It is pulled in automatically by `ut.h` on the C++ path. Mock verification is active because the test runner calls `::testing::InitGoogleMock` — an unmet `UT_MOCK_EXPECT_CALL` fails the run.
+`ut_gmock.h` wraps GoogleMock so C++ tests can mock an interface under test using `UT_`-prefixed macros, without including `<gmock/gmock.h>` directly. It is pulled in automatically by `ut.h` on the C++ path. Mock verification is active because the test runner calls `::testing::InitGoogleMock` — an unmet `UT_MOCK_EXPECT_CALL` fails its test.
 
 | Macro | Maps to | Purpose |
 |---|---|---|
@@ -349,7 +367,7 @@ Group IDs correspond to `UT_groupID_t` values (1 = L1, 2 = L2, 3 = L3, 4 = L4, 5
 | File | Role |
 |------|------|
 | `Makefile` | Core build logic; included/invoked by downstream projects |
-| `build.sh` | Downloads CUnit/GTest + clones ut-control; invoked by the `framework` target via `download_and_build` |
+| `build.sh` | Downloads CUnit/FFF/GTest + clones ut-control; invoked by the `framework` target via `download_and_build` |
 
 ### Build commands
 
@@ -578,7 +596,7 @@ Log files default to `/tmp/` and the path can be changed with `-l <path>`.
 - **Key types from ut-control**: `ut_kvp_instance_t`, `ut_kvp_status_t` (including `UT_KVP_STATUS_SUCCESS`), `UT_KVP_MAX_ELEMENT_SIZE`.
 - **KVP accessor functions**: `ut_kvp_getBoolField()`, `ut_kvp_getUInt8Field()`, `ut_kvp_getUInt16Field()`, `ut_kvp_getUInt32Field()`, `ut_kvp_getUInt64Field()`, `ut_kvp_getInt8Field()`, `ut_kvp_getInt16Field()`, `ut_kvp_getInt32Field()`, `ut_kvp_getInt64Field()`, `ut_kvp_getStringField()`, `ut_kvp_getListCount()`, `ut_kvp_createInstance()`, `ut_kvp_destroyInstance()`, `ut_kvp_open()`.
 
-`build.sh` pins ut-control via `UT_CONTROL_PROJECT_VERSION="2.1.0"` and checks out that tag. If a newer ut-control tag exists, the build prints an upgrade recommendation but does not auto-upgrade across major versions.
+`build.sh` pins ut-control via `UT_CONTROL_PROJECT_VERSION="${UT_CONTROL_PROJECT_VERSION:-2.1.1}"` (so the environment can override it) and checks out that tag. If a newer ut-control tag exists, the build prints an upgrade recommendation but does not auto-upgrade across major versions.
 
 ---
 
@@ -641,7 +659,8 @@ Tags use a dotted numeric form (e.g. `4.7.3`, `5.0.0`).
 |-----------|---------|-------------|
 | CUnit | 2.1-3 | Downloaded by `build.sh` from SourceForge (C path), then patched |
 | Google Test | 1.15.2 | Downloaded by `build.sh` from GitHub (C++ path) |
-| ut-control | 2.1.0 | Cloned by `build.sh` from `rdkcentral/ut-control` (endpoint auto-resolved: SSH github.com → SSH code.rdkcentral.com → HTTPS; override via `UT_CONTROL_REPO_ENDPOINT`) |
+| FFF (fff.h) | v1.1 | Downloaded by `build.sh` from GitHub (C path), SHA-256 checked; MIT. Used by `ut_mock.h` |
+| ut-control | 2.1.1 | Cloned by `build.sh` from `rdkcentral/ut-control` (endpoint auto-resolved: SSH github.com → SSH code.rdkcentral.com → HTTPS; override via `UT_CONTROL_REPO_ENDPOINT`) |
 | CMake | > 3.12 | Required for building GTest (system cmake preferred, else one bundled with ut-control) |
 | GCC/G++ | System | For linux target |
 | ARM toolchain | Vendor/SDK | For arm target (sourced via environment) |
@@ -656,6 +675,8 @@ ut-core/
     ut.h                    # Unified public API header (also declares C-path suite/test API)
     ut_cunit.h              # CUnit assertion macros (C path)
     ut_gtest.h              # GTest assertion macros + UTCore class (C++ path)
+    ut_gmock.h              # GoogleMock wrappers (C++ path)
+    ut_mock.h               # FFF fake wrappers, UT_MOCK_* (C path)
     ut_kvp_profile.h        # KVP profile API + accessor/assertion macros
   src/
     ut_main.c               # CLI parsing, UT_init(), UT_exit()
@@ -664,11 +685,13 @@ ut-core/
     c_source/
       ut_cunit.c            # CUnit backend: suite/test registration, run modes
       ut_cunit_internal.h   # CUnit internal function declarations
+      ut_mock.c             # FFF globals (C path)
       cunit_lgpl/           # CUnit run-mode sources (ut_basic.c, ut_console.c, ut_automated.c) + patches/
     cpp_source/
       ut_gtest.cpp          # GTest backend: UTCore class, UTTestRunner, console/filtering UI
   framework/                # Downloaded at build time (not committed)
     CUnit-2.1-3/            # CUnit source (C path)
+    fff/                    # FFF fff.h + LICENSE (C path)
     gtest/<TARGET>/         # GTest source (C++ path)
     ut-control/             # ut-control subproject
   template/

@@ -35,6 +35,9 @@ INC_DIRS := $(ROOT_DIR)/include
 INC_DIRS += $(ROOT_DIR)/../include
 HEADER_FILE=$(ROOT_DIR)/../include/ut_cunit.h
 USAGE_FILE=$(ROOT_DIR)/../tests/src/c_source/ut_test_assert.c
+# Every ut_mock.h macro must be used by the FFF example or its generated fakes
+MOCK_HEADER_FILE=$(ROOT_DIR)/../include/ut_mock.h
+MOCK_USAGE_FILES=$(ROOT_DIR)/src/c_source/ut_test_mock.c $(wildcard $(ROOT_DIR)/src/c_source/mock_example/mock_*)
 else
 VARIANT = CPP
 SRC_DIRS = $(ROOT_DIR)/src/cpp_source $(ROOT_DIR)/src
@@ -117,6 +120,9 @@ cleanall:
 check_macros:
 	@echo "Running macro usage check..."
 	@$(PYTHON_SCRIPT) $(HEADER_FILE) $(USAGE_FILE)
+ifneq ($(MOCK_HEADER_FILE),)
+	@$(PYTHON_SCRIPT) $(MOCK_HEADER_FILE) $(MOCK_USAGE_FILES)
+endif
 
 # Target to check the build files for mistyped or missing compiler flags
 check_makefile_flags:

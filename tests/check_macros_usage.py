@@ -27,14 +27,16 @@ RED = "\033[91m"
 GREEN = "\033[92m"
 RESET = "\033[0m"
 
-def check_macro_usage(cpp_file, macros):
-    """Check if the given macros exist in the provided source file."""
-    try:
-        with open(cpp_file, "r", encoding="utf-8") as file:
-            cpp_content = file.read()
-    except FileNotFoundError:
-        print(f"Error: File '{cpp_file}' not found.")
-        return None
+def check_macro_usage(cpp_files, macros):
+    """Check if the given macros exist in any of the provided source files."""
+    cpp_content = ""
+    for cpp_file in cpp_files:
+        try:
+            with open(cpp_file, "r", encoding="utf-8") as file:
+                cpp_content += file.read() + "\n"
+        except FileNotFoundError:
+            print(f"Error: File '{cpp_file}' not found.")
+            return None
 
     results = {macro: False for macro in macros}
 
@@ -66,13 +68,14 @@ def extract_macros_from_header(header_file):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check macro usage in source files.")
     parser.add_argument("header_file", help="Path to the header file (.h/.hpp)")
-    parser.add_argument("source_file", help="Path to the source file (.c/.cpp)")
+    parser.add_argument("source_file", nargs="+",
+                        help="Path(s) to the source file(s) (.c/.cpp/.h) that use the macros")
     
     args = parser.parse_args()
 
     # Convert to relative paths
     header_relative = os.path.relpath(args.header_file, os.getcwd())
-    source_relative = os.path.relpath(args.source_file, os.getcwd())
+    source_relative = ", ".join(os.path.relpath(f, os.getcwd()) for f in args.source_file)
 
     # Extract macros from the header file
     macros = extract_macros_from_header(args.header_file)
