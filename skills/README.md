@@ -4,8 +4,9 @@ What every RDK engineer's AI CLI tool should know, installed with xts from the p
 
 ```bash
 xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core
-xts core skills install
 ```
+
+Adding the alias offers to install them (`--yes` skips the question), and `xts alias refresh core` offers again, so skills added to the set install too ([xts_core #122](https://github.com/rdkcentral/xts_core/issues/122)). With an xts older than that, run `xts core skills install` after adding the alias.
 
 How to install, update, and replace a skill with your own is on the xts wiki: [Core skills](https://github.com/rdkcentral/xts_core/wiki/xts%E2%80%90core%E2%80%90skills).
 

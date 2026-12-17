@@ -33,6 +33,8 @@
 # A PR link pulls the PR's code, so a skill can be tried before it merges;
 # point the line at develop once the PR has merged.
 #   xts alias add https://raw.githubusercontent.com/rdkcentral/ut-core/develop/skills/core.xts --name core
+#     (adding or refreshing the alias offers to run `skills update`, below;
+#      --yes runs it without asking. With an older xts, run it yourself.)
 #   xts core skills install                  # every skill, from its link
 #   xts core skills install xts@2.1.0        # one skill, at another branch or tag
 #   xts core skills install ut-raft@pull/70  # one skill, from a PR
@@ -49,6 +51,8 @@
 # folder where one is set up. Each copy records the commit it came from,
 # so xts can tell when its branch or PR moves: `xts core check`, or
 # `xts alias list --check` for every alias, says what has moved.
+
+on_add: skills update
 
 x-lib: &lib |
   # The functions below go into a private file in the cache folder of the user
