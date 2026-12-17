@@ -40,8 +40,8 @@ The basic `UT` Unit Test framework, has a `ut-core`.
 
 ```mermaid
 erDiagram
-    hal-module-headers }|..|{ haltest-module: "uses & clones"
-    haltest-module }|--o{ ut-core: "uses & clones"
+    component-headers }|..|{ component-tests: "uses & clones"
+    component-tests }|--o{ ut-core: "uses & clones"
 ```
 
 ## Expectations for Unit Tests
@@ -117,10 +117,11 @@ output, shared-library builds and runnable C/C++ state/reset smoke programs.
 For an editable emulator behind the real API, rather than test-configured mocks:
 
 ```bash
-# Generate an editable provider scaffold from the component API.
-./ut-core/scripts/autogenerate_emulator.sh -f ../include/hal-xxx.h -o providers/emulator
+# Generate an editable provider scaffold from a public header file.
+# -f selects the input header; -o selects the output directory.
+./ut-core/scripts/autogenerate_emulator.sh -f ../include/example_api.h -o providers/emulator
 
-# Configure the generated CMake project in a separate build directory.
+# Configure the generated project (-S) in the build directory (-B).
 cmake -S providers/emulator -B providers/emulator/build
 
 # Compile the provider as a shared library.

@@ -12,15 +12,48 @@ The generated excerpts below omit copyright headers and repetitive handlers.
 The smoke programs and `add_executable` lines are explicitly handwritten examples,
 not generator output.
 
-## C: generate and build the HAL provider
+## C: generate and build from a header file
+
+The sample input is the checked-in
+[`example_hal.h`](../../tests/src/c_source/mock_example/example_hal.h).
+The filename and identifiers below match that existing example; they are not a
+restriction on the kind of component being tested. The header's guards, type and
+function declarations are shown here with file comments omitted:
+
+```c
+#ifndef EXAMPLE_HAL_H
+#define EXAMPLE_HAL_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum
+{
+    EXAMPLE_HAL_OK = 0,
+    EXAMPLE_HAL_ERROR
+} exampleHal_status_t;
+
+exampleHal_status_t exampleHal_open(const char *pDeviceName, int *pHandle);
+exampleHal_status_t exampleHal_read(int handle, int *pValue);
+void exampleHal_close(int handle);
+int exampleHal_getVersion(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* EXAMPLE_HAL_H */
+```
 
 ```bash
 # Generate an editable C provider scaffold from the public header.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_emulator.sh \
     -f tests/src/c_source/mock_example/example_hal.h \
     -o generated_emulators/c
 
-# Configure the generated CMake project in a separate build directory.
+# Configure the generated project (-S) in the build directory (-B).
 cmake -S generated_emulators/c -B generated_emulators/c/build
 
 # Compile the provider as a shared library.
@@ -133,6 +166,7 @@ Configure again, build and run:
 
 ```bash
 # Reconfigure after adding the handwritten smoke-program target.
+# -S selects the project directory; -B selects its build directory.
 cmake -S generated_emulators/c -B generated_emulators/c/build
 
 # Build the shared library and smoke executable.
@@ -154,11 +188,12 @@ The checked-in interface is `ISensor`, with `read`, `calibrate` and `reset` meth
 
 ```bash
 # Generate an editable C++ provider scaffold and interface factory.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_emulator.sh \
     -f tests/src/cpp_source/mock_example/example_sensor.h \
     -o generated_emulators/cpp
 
-# Configure the generated CMake project in a separate build directory.
+# Configure the generated project (-S) in the build directory (-B).
 cmake -S generated_emulators/cpp -B generated_emulators/cpp/build
 
 # Compile the provider as a shared library.
@@ -257,6 +292,7 @@ Configure again, build and run:
 
 ```bash
 # Reconfigure after adding the handwritten smoke-program target.
+# -S selects the project directory; -B selects its build directory.
 cmake -S generated_emulators/cpp -B generated_emulators/cpp/build
 
 # Build the shared library and smoke executable.
@@ -300,12 +336,25 @@ This suite requires xts, Bash 4+, Perl, CMake and C/C++ compilers, but no mockin
 framework. Register the alias once, or refresh it after the card changes:
 
 ```bash
+# Enter the directory containing the generator test card.
 cd scripts
+
+# Register the local test card under a reusable alias (once).
 xts alias add ./test.xts --name ut-core-generators
+
+# Allocate an isolated directory for this run's outputs.
 export XTS_RUN_DIR=$(mktemp -d)
+
+# Keep temporary files within the run directory.
 export TMPDIR="$XTS_RUN_DIR/tmp"
+
+# Create that directory before running checks.
 mkdir -p "$TMPDIR"
+
+# List the available suites and generator checks.
 xts ut-core-generators test list
+
+# Run only the emulator generator regression checks.
 xts ut-core-generators test core --emulators
 ```
 

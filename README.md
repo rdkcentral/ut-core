@@ -261,13 +261,18 @@ For representative output and complete C/C++ state/reset smoke programs, see
 
 Generate and build the C example from the repository root:
 
+The input is the sample
+[`example_hal.h`](tests/src/c_source/mock_example/example_hal.h) header file; its
+declarations are listed in the [emulator walkthrough](docs/pages/emulator_generation.md).
+
 ```bash
 # Generate an editable C provider scaffold from the public header.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_emulator.sh \
     -f tests/src/c_source/mock_example/example_hal.h \
     -o generated_emulators/c
 
-# Configure the generated CMake project in a separate build directory.
+# Configure the generated project (-S) in the build directory (-B).
 cmake -S generated_emulators/c -B generated_emulators/c/build
 
 # Compile the provider as a shared library.
@@ -278,11 +283,12 @@ For the C++ example:
 
 ```bash
 # Generate an editable C++ provider scaffold and interface factory.
+# -f selects the input header; -o selects the output directory.
 ./scripts/autogenerate_emulator.sh \
     -f tests/src/cpp_source/mock_example/example_sensor.h \
     -o generated_emulators/cpp
 
-# Configure the generated CMake project in a separate build directory.
+# Configure the generated project (-S) in the build directory (-B).
 cmake -S generated_emulators/cpp -B generated_emulators/cpp/build
 
 # Compile the provider as a shared library.
