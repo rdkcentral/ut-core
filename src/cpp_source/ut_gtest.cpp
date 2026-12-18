@@ -1514,23 +1514,16 @@ UT_status_t startup_system( void )
  */
 static UT_status_t collectResults()
 {
-    /* The run failed when any test's latest outcome failed or errored, or a
-     * suite or global set-up or tear-down failed: the exit code says so,
-     * results file or not. */
-    bool failed = !gTeardownCache.empty() || !gGlobalSetupCache.message.empty()
-                  || !gGlobalTeardownCache.message.empty();
-    for (const auto &entry : gResultCache)
-    {
-        failed = failed || entry.second.status == UT_RESULT_FAILED || entry.second.status == UT_RESULT_ERROR;
-    }
-
+    /* Failed tests and suites are recorded, not returned: a run that
+     * completes exits 0, and its outcomes are in the log and the results
+     * file. Only a results file that couldn't be written fails it. */
     if (!UT_results_enabled())
     {
         gResultCache.clear();
         gTeardownCache.clear();
         gGlobalSetupCache = UTSuiteSetupFailure();
         gGlobalTeardownCache = UTSuiteSetupFailure();
-        return failed ? UT_STATUS_FAILURE : UT_STATUS_OK;
+        return UT_STATUS_OK;
     }
 
     const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
@@ -1584,14 +1577,12 @@ static UT_status_t collectResults()
     gTeardownCache.clear();
     gGlobalSetupCache = UTSuiteSetupFailure();
     gGlobalTeardownCache = UTSuiteSetupFailure();
-    UT_status_t written = UT_results_write();
-    return (failed || written != UT_STATUS_OK) ? UT_STATUS_FAILURE : UT_STATUS_OK;
+    return UT_results_write();
 }
 
 UT_status_t UT_run_tests()
 {
     UT_STATUS eStatus = UT_STATUS_CONTINUE;
-    int runResult = 0;
 
     UT_results_begin("gtest");
 
@@ -1672,21 +1663,15 @@ UT_status_t UT_run_tests()
     }
     else if (UT_get_test_mode() == UT_MODE_AUTOMATED)
     {
-        runResult = testRunner.runTests();
+        testRunner.runTests();
     }
     else
     {
-        runResult = testRunner.runTests();
+        testRunner.runTests();
         testRunner.displayRunSummary();
     }
 
-    /* Console counts each test's latest run; otherwise any failing iteration
-     * (GTEST_REPEAT) fails the run, though only the last one is recorded. */
     UT_status_t resultsStatus = collectResults();
-    if (runResult != 0)
-    {
-        resultsStatus = UT_STATUS_FAILURE;
-    }
 
     UT_LOG( UT_LOG_ASCII_GREEN "Logfile" UT_LOG_ASCII_NC ":[" UT_LOG_ASCII_YELLOW "%s" UT_LOG_ASCII_NC "]\n", UT_log_getLogFilename() );
     UT_exit();

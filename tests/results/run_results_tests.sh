@@ -31,10 +31,10 @@
 #   - the file is created 0644 whatever the umask allows, run.id differs
 #     between runs, and run.profile lists each -p;
 #   - GoogleTest console mode keeps every suite run, not just the last;
-#   - the exit code is nonzero when a test failed or errored, or the -r
-#     file couldn't be written, and 0 only on a clean run: -b, -a, -c,
-#     with and without a results file; a console session that only lists
-#     tests exits 0; with GTEST_REPEAT a failure in any repeat fails -b and -a;
+#   - a run that completes exits 0 whatever its tests did (-b, -a, -c,
+#     with and without a results file, and with GTEST_REPEAT); only a
+#     framework failure, such as a -r file that couldn't be written, exits
+#     nonzero;
 #   - CUnit runs and reports more than 100 suites, every failed init and
 #     cleanup among them included;
 #   - a failed GoogleTest global Environment::SetUp() or TearDown() is a
@@ -145,10 +145,10 @@ for variant in C CPP; do
         fi
     fi
 
-    # Exit codes: nonzero when any test failed or errored (ResultsL1 fails,
-    # ResultsSetup errors, ResultsCleanup's cleanup fails), 0 only on a
-    # clean run (-d 1 -d 3 leaves only ResultsL2, which passes). Above, a
-    # write error on a clean run already had to exit nonzero.
+    # Exit codes: a run that completes exits 0 even with failures (ResultsL1
+    # fails, ResultsSetup errors, ResultsCleanup's cleanup fails): outcomes
+    # are in the log and the results file. Above, a results file that
+    # couldn't be written is the framework failing, so it exits nonzero.
     expect_exit() {   # expected-exit description command...
         local want=$1 what=$2 got
         shift 2
@@ -159,25 +159,25 @@ for variant in C CPP; do
             fail "${variant}: exit ${got} for ${what}, expected ${want}"
         fi
     }
-    expect_exit 1 "-b with failures" "${pair}" -b -d 3 -r "${OUT}/exit-fail-${lower}.yaml"
+    expect_exit 0 "-b with failures" "${pair}" -b -d 3 -r "${OUT}/exit-fail-${lower}.yaml"
     expect_exit 0 "-b clean run" "${pair}" -b -d 1 -d 3 -r "${OUT}/exit-clean-${lower}.yaml"
-    expect_exit 1 "-b with failures, --no-results" "${pair}" -b -d 3 --no-results
-    expect_exit 1 "-a with failures" "${pair}" -a -d 3 -l "${OUT}/auto-${lower}" --no-results
+    expect_exit 0 "-b with failures, --no-results" "${pair}" -b -d 3 --no-results
+    expect_exit 0 "-a with failures" "${pair}" -a -d 3 -l "${OUT}/auto-${lower}" --no-results
     expect_exit 0 "-a clean run" "${pair}" -a -d 1 -d 3 -l "${OUT}/auto-${lower}" --no-results
-    expect_exit 1 "-c run all" sh -c "printf 'R\nQ\n' | timeout 60 '${pair}' -c --no-results"
+    expect_exit 0 "-c run all" sh -c "printf 'R\nQ\n' | timeout 60 '${pair}' -c --no-results"
     expect_exit 0 "-c list only" sh -c "printf 'L\nQ\n' | timeout 60 '${pair}' -c --no-results"
     if [ "${variant}" = CPP ]; then
         expect_exit 0 "-c ran only the passing suite" \
             sh -c "printf 'S\n2\nR\nM\nQ\n' | timeout 60 '${pair}' -c --no-results"
         # GTEST_REPEAT=2: TakesTime fails, then passes. The file holds the
-        # last run, but the earlier failure still fails -b and -a.
+        # last run, and the completed run exits 0.
         RESULTS_FAIL_FIRST=1 GTEST_REPEAT=2 "${pair}" -b -d 1 -d 3 -r "${OUT}/repeat-${lower}.yaml" >> "${run_log}" 2>&1; got=$?
-        if [ "${got}" != 0 ] && expect_totals "${OUT}/repeat-${lower}.yaml" 1 0 6 0; then
+        if [ "${got}" = 0 ] && expect_totals "${OUT}/repeat-${lower}.yaml" 1 0 6 0; then
             pass "CPP: exit ${got} for -b when an earlier repeat failed"
         else
-            fail "CPP: exit ${got} for -b when an earlier repeat failed, expected nonzero"
+            fail "CPP: exit ${got} for -b when an earlier repeat failed, expected 0"
         fi
-        expect_exit 1 "-a when an earlier repeat failed" env RESULTS_FAIL_FIRST=1 GTEST_REPEAT=2 \
+        expect_exit 0 "-a when an earlier repeat failed" env RESULTS_FAIL_FIRST=1 GTEST_REPEAT=2 \
             "${pair}" -a -d 1 -d 3 -l "${OUT}/auto-${lower}" --no-results
     fi
 

@@ -405,7 +405,7 @@ The main test app will register all the tests and kick off the framework.
     register_hal_l1_tests();
     register_hal_l2_tests();
 
-    /* Nonzero exit when any test failed or errored (see UT_run_tests() in ut.h) */
+    /* A completed run exits 0; nonzero only if the framework failed (see UT_run_tests() in ut.h) */
     return ( UT_run_tests() == UT_STATUS_OK ) ? 0 : 1;
 ```
 

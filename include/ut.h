@@ -106,16 +106,16 @@ void UT_exit(void);
  * @brief Runs all registered test cases.
  *
  * @returns Status of the test execution.
- * Return this from main() as the exit code: `return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;`
+ * The status says whether the framework did its job, not whether the
+ * tests passed: a run that completes is UT_STATUS_OK however its tests did,
+ * and their outcomes are in the log and the results file. main() may return
+ * it as the exit code: `return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;`
  *
- * @retval UT_STATUS_OK - Every test that ran passed (or was skipped), no suite
- *         or global set-up or tear-down failed, and the results file, if
- *         one was asked for with -r, was written.
- * @retval UT_STATUS_FAILURE - A test failed or errored, a suite's init or
- *         cleanup (GoogleTest: set-up or tear-down, suite or global) failed,
- *         a suite or test failed to register, or the -r results file
- *         couldn't be written. In console mode each test's latest run counts,
- *         as in the results file; a session that ran no tests passes.
+ * @retval UT_STATUS_OK - The run completed.
+ * @retval UT_STATUS_FAILURE - The framework failed: a suite or test failed
+ *         to register (so nothing ran), the test registry reported an error,
+ *         an outcome couldn't be recorded, or the -r results file couldn't
+ *         be written.
  */
 UT_status_t UT_run_tests();
 

@@ -83,7 +83,7 @@ typedef struct
 
 static UT_suite_list_t gInitFailed;    /*!< Suites whose init failed on their latest run */
 static UT_suite_list_t gCleanupFailed; /*!< Suites whose cleanup failed on their latest run */
-static bool gFailureLost;              /*!< Out of memory recording a failure: the run still fails */
+static bool gFailureLost;              /*!< Out of memory recording an outcome: the framework failed */
 
 static int internalInit( void );
 static int internalClean( void );
@@ -155,7 +155,7 @@ UT_status_t UT_run_tests( void )
     CU_ErrorCode error;
     UT_status_t resultsStatus;
     
-    /* If any registration failed then stop here: no test ran, so the run failed */
+    /* If any registration failed then stop here: no test ran, so the framework failed */
     if ( gRegisterFailed != 0 )
     {
         UT_LOG_ERROR( "%d suite or test registration(s) failed, so no tests were run", gRegisterFailed );
@@ -579,30 +579,12 @@ static bool suiteInitFailed( const CU_pSuite pSuite )
 }
 
 /**
- * @brief True when a test failed or could not run, or a suite's init or
- * cleanup failed, in each test's and suite's latest run.
- */
-static bool runFailed( void )
-{
-    if (gInitFailed.count > 0 || gCleanupFailed.count > 0 || gFailureLost)
-    {
-        return true;
-    }
-    for (int i = 0; i < gRecordCount; i++)
-    {
-        if (gRecords[i].ran && gRecords[i].status == UT_RESULT_FAILED)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-/**
  * @brief Hand every registered test to the results writer, then release the records.
  *
- * Returns UT_STATUS_FAILURE when the run failed (see runFailed()) or the
- * results file couldn't be written, so the binary exits nonzero.
+ * Returns UT_STATUS_FAILURE only when the framework failed: an outcome
+ * couldn't be recorded (out of memory), or the results file couldn't be
+ * written. Failed tests and suites don't change it: a run that completes
+ * exits 0, and its outcomes are in the log and the results file.
  *
  * A test that ran reports what its handler recorded. A test that didn't run
  * is an error when its suite failed to initialise, otherwise skipped
@@ -613,7 +595,7 @@ static UT_status_t collectResults( void )
 {
     CU_pTestRegistry pRegistry = CU_get_registry();
     UT_status_t status = UT_STATUS_OK;
-    bool failed = runFailed();
+    bool lost = gFailureLost;
 
     if (UT_results_enabled() && pRegistry != NULL)
     {
@@ -658,5 +640,5 @@ static UT_status_t collectResults( void )
     releaseSuiteList(&gInitFailed);
     releaseSuiteList(&gCleanupFailed);
     gFailureLost = false;
-    return failed ? UT_STATUS_FAILURE : status;
+    return lost ? UT_STATUS_FAILURE : status;
 }
