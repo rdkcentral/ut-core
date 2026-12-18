@@ -1,0 +1,82 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-10T01:17:00Z-hal_dsAudio-zebu-04
+  started: '2026-12-10T01:17:00Z'
+  duration_s: 32.867
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: cunit
+  target:
+    platform: zebu
+    device: zebu-04
+    software: rdk-e-2.3
+    arch: aarch64
+    kind: device
+    hostname: zebu-04
+  profile:
+  - profiles/zebu/dsAudio.yaml
+  commit: 9b07de3
+totals:
+  passed: 12
+  failed: 0
+  skipped: 1
+  errors: 0
+interface_coverage:
+  functions: 64
+  tested: 61
+  untested:
+  - dsAudioGetMS12Caps
+  - dsAudioSetMS12Profile
+  - dsGetAudioDelay
+suites:
+- name: L1 dsAudio
+  level: L1
+  tests:
+  - name: Initialise and terminate
+    status: passed
+    duration_s: 0.004
+  - name: Get audio port returns a valid handle
+    status: passed
+    duration_s: 0.007
+  - name: Get audio port rejects a bad index
+    status: passed
+    duration_s: 0.002
+  - name: Set volume rejects out-of-range value
+    status: passed
+    duration_s: 0.003
+  - name: Get and set mute
+    status: passed
+    duration_s: 0.005
+  - name: Get encoding
+    status: passed
+    duration_s: 0.004
+  - name: Get stereo mode
+    status: passed
+    duration_s: 0.004
+- name: L2 dsAudio
+  level: L2
+  tests:
+  - name: Mute and unmute every port
+    status: passed
+    duration_s: 1.363
+  - name: Volume ramp on every port
+    status: passed
+    duration_s: 3.052
+  - name: Stereo modes round trip
+    status: passed
+    duration_s: 0.981
+  - name: MS12 profiles
+    status: skipped
+    duration_s: 0.0
+    message: 'platform profile: MS12 not supported'
+- name: L3 dsAudio
+  level: L3
+  tests:
+  - name: Play a stream at each sample rate
+    status: passed
+    duration_s: 15.478
+  - name: ATMOS pass-through
+    status: passed
+    duration_s: 10.464

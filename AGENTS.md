@@ -95,7 +95,7 @@ typedef enum {
 |-----------|-------------|
 | `UT_status_t UT_init(int argc, char** argv)` | Initialize framework; parse CLI flags and start up the system. Must be called first from `main()`. Also prints the `UT CORE Version`. |
 | `void UT_exit(void)` | Release resources (closes the KVP profile via `ut_kvp_profile_close()`). Called automatically at the end of `UT_run_tests()` on the **success path** of both backends. Caveat (CUnit path): `UT_run_tests()` returns early on suite/test registration failure or a post-run CUnit error *without* reaching `UT_exit()` (`src/c_source/ut_cunit.c`), so a KVP profile opened via `-p` may remain open — call `UT_exit()` explicitly on those error returns. |
-| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` on success. Caveat (CUnit path): on suite/test **registration** failure (`gRegisterFailed`) it still returns `UT_STATUS_OK` as long as `CU_get_error()` is `CUE_SUCCESS` (`src/c_source/ut_cunit.c`) — a successful return does not by itself prove every suite/test registered, so check the logs/registration result too. |
+| `UT_status_t UT_run_tests(void)` | Execute all registered suites/tests in the selected mode. Returns `UT_STATUS_OK` when the run completes, however its tests did: outcomes are in the log and the results file. `UT_STATUS_FAILURE` means the framework failed: a suite or test failed to register (CUnit; nothing runs then), the registry reported an error, an outcome couldn't be recorded, or the `-r` results file couldn't be written. `main()` returns it as the exit code: `return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;`, so a completed run exits 0. |
 
 ---
 
@@ -322,7 +322,7 @@ Deprecated aliases (still functional): `UT_ASSERT_EQUAL_KVP_PROFILE_BOOL`, `UT_A
 
 ## 7. CLI Options
 
-The test binary (built as `hal_test` by default) accepts these flags. Options are parsed with `getopt_long` using the option string `cabhf:l:tp:d:e:`:
+The test binary (built as `hal_test` by default) accepts these flags. Options are parsed with `getopt_long` using the option string `cabhf:l:tp:d:e:r:`, plus the long options `--results`, `--no-results` and `--gtest_output`:
 
 | Flag | Description |
 |------|-------------|
@@ -330,12 +330,14 @@ The test binary (built as `hal_test` by default) accepts these flags. Options ar
 | `-b` | Basic mode -- run all tests, output to stdout |
 | `-a` | Automated mode -- generate xUnit/JUnit XML report |
 | `-t` | Sets `gOptions.testMode = UT_MODE_AUTOMATED` and `gOptions.listTest = true`; `listTest` is not read anywhere, so the effective behaviour is identical to `-a` (automated XML report). |
+| `-r <file>`, `--results <file>` | Where to write the common results file (`test-results/1` YAML, see `docs/results-schema.md`). It is always written at the end of the run, from either backend, in any mode: by default to `$XTS_RUN_DIR`, or beside the log as `<program>-results.yaml`. A default folder that can't be written only warns; a `-r` file that can't be written fails the run. |
+| `--no-results` | Write no results file. |
 | `-l <path>` | Set log file output path (default: `/tmp/`) |
 | `-p <filename>` | Load a KVP profile (YAML or JSON); also used by the `kvp_assert` macros |
 | `-d <group_id>` | Disable test group (1-9, see `UT_groupID_t`) |
 | `-e <group_id>` | Enable test group |
 | `-h` | Show help and exit |
-| `-f <arg>` | Accepts an argument in the option string but has no handler; effectively reserved/unused. |
+| `-f <arg>` | Accepted and ignored, kept for compatibility. |
 | `--gtest_output=<...>` | Long option (`val=0` in `long_options`) consumed by `getopt_long` but **not forwarded** to GTest — there is no `case 0:` handler. Effectively a no-op that stops `getopt_long` from rejecting the argument when a GTest-style wrapper passes it through. |
 
 Group IDs correspond to `UT_groupID_t` values (1 = L1, 2 = L2, 3 = L3, 4 = L4, 5 = HUMAN_L2, 6 = HUMAN_L3, 7 = HUMAN_L4, 8 = VDEVICE, 9 = UNKNOWN). A group value `>= UT_TESTS_MAX` is rejected as invalid.
@@ -457,8 +459,8 @@ int main(int argc, char** argv) {
     register_l1_tests();
     register_l2_tests();
 
-    UT_run_tests();
-    return 0;
+    /* Nonzero exit when any test failed or errored */
+    return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
 }
 ```
 
@@ -605,6 +607,7 @@ scp bin/* root@target:/home/root/
 export LD_LIBRARY_PATH=/usr/lib:/lib:/home/root:./
 ./hal_test -b                          # Basic mode, all tests
 ./hal_test -a                          # Automated, xUnit/JUnit XML output
+./hal_test -b -r results.yaml          # Also write the common results file
 ./hal_test -b -p platform_profile.yaml # With device profile
 ./hal_test -b -d 4                     # Disable L4 group
 ./hal_test -b -e 1 -e 2               # Enable groups L1 and L2 (additive; combine with -d to deactivate others for an exclusive run)

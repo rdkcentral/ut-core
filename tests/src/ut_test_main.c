@@ -40,8 +40,9 @@ int main(int argc, char** argv)
     register_kvp_profile_testing_functions();
 #endif
 
-    UT_run_tests();
-
-    return 0;
+    /* A run that completes exits 0, whatever its tests did: their
+     * outcomes are in the log and the results file. Nonzero only when the
+     * framework failed (e.g. a -r results file couldn't be written). */
+    return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
 
 }

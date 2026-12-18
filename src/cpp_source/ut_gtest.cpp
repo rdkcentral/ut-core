@@ -24,8 +24,10 @@
 #include <iomanip>
 #include <regex>
 #include <algorithm>
+#include <map>
 
 static TestMode_t  gTestMode;
+static std::unordered_map<std::string, UT_groupID_t> gSuiteLevels; /*!< Suite name to group, for the results file */
 #define STRING_FORMAT(x) x
 
 #define UT_MAX_DISPLAYED_TEST_WIDTH (8)
@@ -57,6 +59,225 @@ struct TestSuiteInfo {
 
 // Initialize static variables
 std::unordered_map<std::string, UT_groupID_t> UTCore::suiteToGroup;
+
+/** @brief One test's outcome, kept for the results file. */
+struct UTResultRecord
+{
+    UT_result_status_t status;
+    double duration;
+    std::string message;
+    std::string location;
+};
+
+/** @brief A failure raised in a suite's SetUpTestSuite() or TearDownTestSuite(). */
+struct UTSuiteSetupFailure
+{
+    std::string message;
+    std::string location;
+};
+
+/*!< Outcome of every test run so far, keyed by suite and test name; the last run of a test wins */
+static std::map<std::pair<std::string, std::string>, UTResultRecord> gResultCache;
+/*!< Suites whose SetUpTestSuite() failed in the current GoogleTest invocation */
+static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteSetupFailures;
+/*!< Suites whose TearDownTestSuite() failed in the current GoogleTest invocation */
+static std::unordered_map<std::string, UTSuiteSetupFailure> gSuiteTeardownFailures;
+/*!< TearDownTestSuite() failure from each suite's last run, for the results file */
+static std::map<std::string, UTSuiteSetupFailure> gTeardownCache;
+/*!< Failure in a global Environment::SetUp() in the current GoogleTest invocation */
+static UTSuiteSetupFailure gGlobalSetupFailure;
+/*!< The last invocation's global set-up failure, for the results file */
+static UTSuiteSetupFailure gGlobalSetupCache;
+/*!< Failure in a global Environment::TearDown() in the current GoogleTest invocation */
+static UTSuiteSetupFailure gGlobalTeardownFailure;
+/*!< The last invocation's global tear-down failure, for the results file */
+static UTSuiteSetupFailure gGlobalTeardownCache;
+
+/**
+ * @brief Records failures raised in SetUpTestSuite() and TearDownTestSuite().
+ *
+ * GoogleTest reports them on the suite (its ad_hoc_test_result()), not on
+ * any test: a failed set-up then skips each test, which would make a broken
+ * suite look skipped, and a failed tear-down would leave only passes. A
+ * failure reported after a suite starts and before its first test starts
+ * came from SetUpTestSuite(); one after its last test ends and before the
+ * suite ends came from TearDownTestSuite(). One while the environments are
+ * set up came from a global Environment::SetUp(), before every suite (a
+ * fatal one skips every test); one while they are torn down came from a
+ * global Environment::TearDown(), after every suite.
+ */
+class UTSuiteSetupListener : public ::testing::EmptyTestEventListener
+{
+public:
+    void OnTestIterationStart(const ::testing::UnitTest & /*unit_test*/, int /*iteration*/) override
+    {
+        gSuiteSetupFailures.clear();
+        gSuiteTeardownFailures.clear();
+        gGlobalSetupFailure = UTSuiteSetupFailure();
+        gGlobalTeardownFailure = UTSuiteSetupFailure();
+    }
+
+    void OnEnvironmentsSetUpStart(const ::testing::UnitTest & /*unit_test*/) override
+    {
+        mPhase = Phase::GlobalSetUp;
+    }
+
+    void OnEnvironmentsSetUpEnd(const ::testing::UnitTest & /*unit_test*/) override
+    {
+        mPhase = Phase::None;
+    }
+
+    void OnEnvironmentsTearDownStart(const ::testing::UnitTest & /*unit_test*/) override
+    {
+        mPhase = Phase::GlobalTearDown;
+    }
+
+    void OnEnvironmentsTearDownEnd(const ::testing::UnitTest & /*unit_test*/) override
+    {
+        mPhase = Phase::None;
+    }
+
+    void OnTestSuiteStart(const ::testing::TestSuite &test_suite) override
+    {
+        mSuite = test_suite.name();
+        mPhase = Phase::SetUp;
+    }
+
+    void OnTestStart(const ::testing::TestInfo & /*test_info*/) override
+    {
+        mPhase = Phase::InTest;
+    }
+
+    void OnTestEnd(const ::testing::TestInfo & /*test_info*/) override
+    {
+        mPhase = Phase::AfterTest;
+    }
+
+    void OnTestSuiteEnd(const ::testing::TestSuite & /*test_suite*/) override
+    {
+        mPhase = Phase::None;
+    }
+
+    void OnTestPartResult(const ::testing::TestPartResult &part) override
+    {
+        if (!part.failed() || mPhase == Phase::None || mPhase == Phase::InTest)
+        {
+            return;
+        }
+        UTSuiteSetupFailure &failure = (mPhase == Phase::GlobalSetUp) ? gGlobalSetupFailure
+                                     : (mPhase == Phase::GlobalTearDown) ? gGlobalTeardownFailure
+                                     : (mPhase == Phase::SetUp) ? gSuiteSetupFailures[mSuite]
+                                                                : gSuiteTeardownFailures[mSuite];
+        if (!failure.message.empty())
+        {
+            failure.message += "\n";
+        }
+        failure.message += part.summary();
+        if (failure.location.empty() && part.file_name() != nullptr)
+        {
+            failure.location = std::string(part.file_name()) + ":" + std::to_string(part.line_number());
+        }
+    }
+
+private:
+    enum class Phase { None, SetUp, InTest, AfterTest, GlobalSetUp, GlobalTearDown };
+    std::string mSuite;
+    Phase mPhase = Phase::None;
+};
+
+/** @brief True when the last GoogleTest invocation ran at least one test (so its environments ran). */
+static bool unit_test_ran_tests()
+{
+    return ::testing::UnitTest::GetInstance()->test_to_run_count() > 0;
+}
+
+/**
+ * @brief Keeps the outcome of each test the last GoogleTest invocation ran.
+ *
+ * Console mode runs GoogleTest once per command, and GoogleTest keeps only
+ * the latest invocation's results, so each run is cached here and the file
+ * is written from the cache when the run ends.
+ */
+static void cacheRunResults()
+{
+    /* Environments are set up and torn down on every invocation that ran a test: the latest outcome wins */
+    if (unit_test_ran_tests())
+    {
+        gGlobalSetupCache = gGlobalSetupFailure;
+        gGlobalTeardownCache = gGlobalTeardownFailure;
+    }
+
+    const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
+    for (int i = 0; i < unit_test.total_test_suite_count(); ++i)
+    {
+        const ::testing::TestSuite *test_suite = unit_test.GetTestSuite(i);
+        auto setupFailure = gSuiteSetupFailures.find(test_suite->name());
+
+        if (test_suite->should_run())
+        {
+            /* The suite ran in this invocation: its tear-down outcome replaces any earlier one */
+            auto teardownFailure = gSuiteTeardownFailures.find(test_suite->name());
+            if (teardownFailure != gSuiteTeardownFailures.end())
+            {
+                gTeardownCache[test_suite->name()] = teardownFailure->second;
+            }
+            else
+            {
+                gTeardownCache.erase(test_suite->name());
+            }
+        }
+
+        for (int j = 0; j < test_suite->total_test_count(); ++j)
+        {
+            const ::testing::TestInfo *test_info = test_suite->GetTestInfo(j);
+            const ::testing::TestResult *result = test_info->result();
+            UTResultRecord record{UT_RESULT_PASSED, 0.0, "", ""};
+
+            if (!test_info->should_run())
+            {
+                continue; /* Not part of this invocation: keep any earlier outcome */
+            }
+            if (setupFailure != gSuiteSetupFailures.end())
+            {
+                record.status = UT_RESULT_ERROR;
+                record.message = "SetUpTestSuite() failed: " + setupFailure->second.message;
+                record.location = setupFailure->second.location;
+            }
+            else if (result->Skipped())
+            {
+                /* A runtime skip (UT_IGNORE_TEST) can follow real setup work: keep its time */
+                record.status = UT_RESULT_SKIPPED;
+                record.duration = result->elapsed_time() / 1000.0;
+            }
+            else
+            {
+                if (result->Failed())
+                {
+                    record.status = UT_RESULT_FAILED;
+                    for (int k = 0; k < result->total_part_count(); ++k)
+                    {
+                        const ::testing::TestPartResult &part = result->GetTestPartResult(k);
+                        if (!part.failed())
+                        {
+                            continue;
+                        }
+                        if (!record.message.empty())
+                        {
+                            record.message += "\n";
+                        }
+                        record.message += part.summary();
+                        if (record.location.empty() && part.file_name() != nullptr)
+                        {
+                            record.location = std::string(part.file_name()) + ":" + std::to_string(part.line_number());
+                        }
+                    }
+                }
+                record.duration = result->elapsed_time() / 1000.0;
+            }
+            gResultCache[std::make_pair(std::string(test_suite->name()), std::string(test_info->name()))] = record;
+        }
+    }
+}
 
 class UTTestRunner
 {
@@ -95,6 +316,12 @@ public:
         // InitGoogleMock also initialises GoogleTest, and additionally installs
         // gmock's verification listener so unmet EXPECT_CALL()s fail the run.
         ::testing::InitGoogleMock(&argc, argv);
+        static bool listenerAdded = false;
+        if (!listenerAdded)
+        {
+            ::testing::UnitTest::GetInstance()->listeners().Append(new UTSuiteSetupListener);
+            listenerAdded = true;
+        }
         const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
         std::string filter = UTCore::UT_get_test_filter();
         std::vector<std::string> activeFilters;
@@ -299,7 +526,9 @@ public:
      */
     int runTests() const
     {
-        return RUN_ALL_TESTS();
+        int result = RUN_ALL_TESTS();
+        cacheRunResults();
+        return result;
     }
 
     /**
@@ -319,7 +548,9 @@ public:
         {
             setup();
         }
-        return RUN_ALL_TESTS();
+        int result = RUN_ALL_TESTS();
+        cacheRunResults();
+        return result;
     }
 
     /**
@@ -1200,6 +1431,7 @@ bool UTCore::UT_add_suite_withGroupID(const std::string& testSuiteName, UT_group
 {
     //std::cout << "Setting group for suite: " << testSuiteName << " to " << group << std::endl;
     suiteToGroup[testSuiteName] = group;
+    gSuiteLevels[testSuiteName] = group;
     return true;
 }
 
@@ -1266,9 +1498,93 @@ UT_status_t startup_system( void )
     return UT_STATUS_OK;
 }
 
+/**
+ * @brief Hand every registered test to the results writer.
+ *
+ * Each test reports its latest cached outcome (see cacheRunResults()). A
+ * test no invocation ran (its group disabled with -d, or never selected in
+ * console mode) is skipped, as is one that called UT_IGNORE_TEST(). A test
+ * whose suite's SetUpTestSuite() failed is an error. A suite whose
+ * TearDownTestSuite() failed gets one more entry, "Suite cleanup", as an
+ * error, matching a failed CUnit suite cleanup. A failed global
+ * Environment::SetUp() or Environment::TearDown() adds a last suite,
+ * "Global", holding a "Global setup" and/or "Global teardown" error.
+ * Failure text is one
+ * line per failed assertion; the location is the first one's file:line.
+ */
+static UT_status_t collectResults()
+{
+    /* Failed tests and suites are recorded, not returned: a run that
+     * completes exits 0, and its outcomes are in the log and the results
+     * file. Only a results file that couldn't be written fails it. */
+    if (!UT_results_enabled())
+    {
+        gResultCache.clear();
+        gTeardownCache.clear();
+        gGlobalSetupCache = UTSuiteSetupFailure();
+        gGlobalTeardownCache = UTSuiteSetupFailure();
+        return UT_STATUS_OK;
+    }
+
+    const ::testing::UnitTest &unit_test = *::testing::UnitTest::GetInstance();
+    for (int i = 0; i < unit_test.total_test_suite_count(); ++i)
+    {
+        const ::testing::TestSuite *test_suite = unit_test.GetTestSuite(i);
+        auto level = gSuiteLevels.find(test_suite->name());
+        UT_results_add_suite(test_suite->name(), level == gSuiteLevels.end() ? UT_TESTS_UNKNOWN : level->second);
+
+        for (int j = 0; j < test_suite->total_test_count(); ++j)
+        {
+            const ::testing::TestInfo *test_info = test_suite->GetTestInfo(j);
+            auto cached = gResultCache.find(std::make_pair(std::string(test_suite->name()), std::string(test_info->name())));
+
+            if (cached == gResultCache.end())
+            {
+                UT_results_add_test(test_info->name(), UT_RESULT_SKIPPED, 0.0, nullptr, nullptr);
+            }
+            else
+            {
+                const UTResultRecord &record = cached->second;
+                UT_results_add_test(test_info->name(), record.status, record.duration,
+                                    record.message.c_str(), record.location.c_str());
+            }
+        }
+        auto teardown = gTeardownCache.find(test_suite->name());
+        if (teardown != gTeardownCache.end())
+        {
+            std::string message = "TearDownTestSuite() failed: " + teardown->second.message;
+            UT_results_add_test(UT_RESULTS_SUITE_CLEANUP, UT_RESULT_ERROR, 0.0,
+                                message.c_str(), teardown->second.location.c_str());
+        }
+    }
+    if (!gGlobalSetupCache.message.empty() || !gGlobalTeardownCache.message.empty())
+    {
+        UT_results_add_suite(UT_RESULTS_GLOBAL_SUITE, UT_TESTS_UNKNOWN);
+    }
+    if (!gGlobalSetupCache.message.empty())
+    {
+        std::string message = "Environment::SetUp() failed: " + gGlobalSetupCache.message;
+        UT_results_add_test(UT_RESULTS_GLOBAL_SETUP, UT_RESULT_ERROR, 0.0,
+                            message.c_str(), gGlobalSetupCache.location.c_str());
+    }
+    if (!gGlobalTeardownCache.message.empty())
+    {
+        std::string message = "Environment::TearDown() failed: " + gGlobalTeardownCache.message;
+        UT_results_add_test(UT_RESULTS_GLOBAL_TEARDOWN, UT_RESULT_ERROR, 0.0,
+                            message.c_str(), gGlobalTeardownCache.location.c_str());
+    }
+    gResultCache.clear();
+    gTeardownCache.clear();
+    gGlobalSetupCache = UTSuiteSetupFailure();
+    gGlobalTeardownCache = UTSuiteSetupFailure();
+    return UT_results_write();
+}
+
 UT_status_t UT_run_tests()
 {
     UT_STATUS eStatus = UT_STATUS_CONTINUE;
+
+    UT_results_begin("gtest");
 
     UTTestRunner testRunner;
 
@@ -1355,8 +1671,10 @@ UT_status_t UT_run_tests()
         testRunner.displayRunSummary();
     }
 
+    UT_status_t resultsStatus = collectResults();
+
     UT_LOG( UT_LOG_ASCII_GREEN "Logfile" UT_LOG_ASCII_NC ":[" UT_LOG_ASCII_YELLOW "%s" UT_LOG_ASCII_NC "]\n", UT_log_getLogFilename() );
     UT_exit();
 
-    return UT_STATUS_OK;
+    return resultsStatus;
 }
