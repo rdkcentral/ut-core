@@ -58,5 +58,8 @@ int main(int argc, char** argv)
     registerFailed |= test_test_example_l1_register();
     registerFailed |= test_test_example_l2_register();
 
-    UT_run_tests();
+    /* A run that completes exits 0, whatever its tests did: their
+     * outcomes are in the log and the results file. Nonzero only when the
+     * framework failed (e.g. a -r results file couldn't be written). */
+    return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;
 }

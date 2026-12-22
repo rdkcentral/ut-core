@@ -106,8 +106,16 @@ void UT_exit(void);
  * @brief Runs all registered test cases.
  *
  * @returns Status of the test execution.
- * @retval UT_STATUS_OK - All tests passed.
- * @retval UT_STATUS_FAILURE - One or more tests failed.
+ * The status says whether the framework did its job, not whether the
+ * tests passed: a run that completes is UT_STATUS_OK however its tests did,
+ * and their outcomes are in the log and the results file. main() may return
+ * it as the exit code: `return (UT_run_tests() == UT_STATUS_OK) ? 0 : 1;`
+ *
+ * @retval UT_STATUS_OK - The run completed.
+ * @retval UT_STATUS_FAILURE - The framework failed: a suite or test failed
+ *         to register (so nothing ran), the test registry reported an error,
+ *         an outcome couldn't be recorded, or the -r results file couldn't
+ *         be written.
  */
 UT_status_t UT_run_tests();
 

@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rdkcentral/ut-core/tools/results/schema/test-results-1.json",
+  "title": "Common test results file, schema test-results/1",
+  "description": "One file format for a single test binary and for a whole multi-suite run. Stored as YAML; JSON is accepted. Readers accept unknown fields. Adding optional fields keeps major version 1; renaming or removing a field, or changing what one means, needs test-results/2. See docs/results-schema.md.",
+  "type": "object",
+  "required": ["schema", "run", "totals", "suites"],
+  "properties": {
+    "schema": {
+      "description": "Compatibility contract: test-results/<major>. Readers reject a major they do not know.",
+      "type": "string",
+      "enum": ["test-results/1"]
+    },
+    "kind": {
+      "description": "What wrote the file: a developer's test record, or a gate's result sheet. Absent means a plain run.",
+      "type": "string",
+      "enum": ["test-record", "result-sheet"]
+    },
+    "run": {"$ref": "#/$defs/run"},
+    "totals": {"$ref": "#/$defs/totals"},
+    "suites": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/suite"}
+    },
+    "source": {
+      "description": "The source tree the binaries were built from.",
+      "type": "object",
+      "properties": {
+        "tree_hash": {"type": "string"},
+        "commit": {"type": "string"},
+        "commit_time": {"type": "string"},
+        "clean": {"type": "boolean"}
+      }
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string"},
+          "version": {"type": "string"},
+          "arch": {"type": "string"},
+          "sha256": {"type": "string"}
+        }
+      }
+    },
+    "interface_coverage": {
+      "description": "Does every function in the interface headers have a test?",
+      "type": "object",
+      "required": ["functions", "tested"],
+      "properties": {
+        "functions": {"type": "integer", "minimum": 0},
+        "tested": {"type": "integer", "minimum": 0},
+        "untested": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "coverage": {
+      "description": "gcov coverage from the coverage build of the same tree. Each pair is [hit, total].",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+              "path": {"type": "string"},
+              "lines": {"$ref": "#/$defs/hit_total"},
+              "functions": {"$ref": "#/$defs/hit_total"},
+              "branches": {"$ref": "#/$defs/hit_total"}
+            }
+          }
+        }
+      }
+    },
+    "measurements": {
+      "description": "L4 performance, memory and worst-case figures.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value"],
+        "properties": {
+          "test": {"type": "string"},
+          "name": {"type": "string"},
+          "value": {"type": "number"},
+          "unit": {"type": "string"},
+          "limit": {"type": "number"},
+          "pass": {"type": "boolean"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hit_total": {
+      "type": "array",
+      "items": {"type": "integer", "minimum": 0},
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "run": {
+      "type": "object",
+      "required": ["id", "started"],
+      "properties": {
+        "id": {"description": "Producer-chosen and unique.", "type": "string"},
+        "started": {"description": "ISO 8601 UTC time the run started.", "type": "string"},
+        "duration_s": {"type": "number", "minimum": 0},
+        "producer": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": {"type": "string"},
+            "version": {"type": "string"},
+            "backend": {"description": "Informational only, for example cunit or gtest.", "type": "string"}
+          }
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "platform": {"type": "string"},
+            "device": {"type": "string"},
+            "software": {"type": "string"},
+            "arch": {"type": "string"},
+            "hostname": {"type": "string"},
+            "lead_platform": {"type": "boolean"},
+            "kind": {"type": "string", "enum": ["device", "vdevice"]}
+          }
+        },
+        "profile": {"description": "The KVP profile files loaded (-p), in order.", "type": "array", "items": {"type": "string"}},
+        "commit": {"description": "Commit the tested code was built from, used to group runs for flaky detection.", "type": "string"}
+      }
+    },
+    "totals": {
+      "type": "object",
+      "required": ["passed", "failed", "skipped", "errors"],
+      "properties": {
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0},
+        "errors": {"type": "integer", "minimum": 0}
+      }
+    },
+    "suite": {
+      "type": "object",
+      "required": ["name", "tests"],
+      "properties": {
+        "name": {"type": "string"},
+        "level": {
+          "description": "From UT_groupID_t.",
+          "type": "string",
+          "enum": ["L1", "L2", "L3", "L4", "HUMAN_L2", "HUMAN_L3", "HUMAN_L4", "VDEVICE", "UNKNOWN"]
+        },
+        "version": {"type": "string"},
+        "framework": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": {"type": "string"},
+            "version": {"type": "string"}
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/test"}
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": ["name", "status"],
+      "properties": {
+        "name": {"type": "string"},
+        "status": {"type": "string", "enum": ["passed", "failed", "skipped", "error"]},
+        "duration_s": {"type": "number", "minimum": 0},
+        "message": {"type": "string"},
+        "location": {"type": "string"}
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Example only: written by make_history.py.
+schema: test-results/1
+run:
+  id: 2026-12-07T05:24:00Z-hal_playerHal-vdev-x86-1
+  started: '2026-12-07T05:24:00Z'
+  duration_s: 24.115
+  producer:
+    name: ut-core
+    version: 5.2.0
+    backend: gtest
+  target:
+    platform: vdevice
+    device: vdev-x86-1
+    software: rdk-e-2.3
+    arch: x86_64
+    kind: vdevice
+    hostname: vdev-x86-1
+  profile:
+  - profiles/vdevice/playerHal.yaml
+  commit: 4f1c2a9
+totals:
+  passed: 7
+  failed: 0
+  skipped: 0
+  errors: 0
+interface_coverage:
+  functions: 47
+  tested: 45
+  untested:
+  - setPlaybackRate
+  - setVideoMute
+suites:
+- name: L1 player
+  level: L1
+  tests:
+  - name: Create and destroy
+    status: passed
+    duration_s: 0.01
+  - name: Open rejects an empty URL
+    status: passed
+    duration_s: 0.003
+  - name: Set volume rejects out-of-range value
+    status: passed
+    duration_s: 0.002
+- name: L2 player
+  level: L2
+  tests:
+  - name: Play, pause and resume
+    status: passed
+    duration_s: 6.3
+  - name: Seek forward and back
+    status: passed
+    duration_s: 7.9
+  - name: Switch audio track
+    status: passed
+    duration_s: 3.4
+  - name: Underflow is reported
+    status: passed
+    duration_s: 5.0
